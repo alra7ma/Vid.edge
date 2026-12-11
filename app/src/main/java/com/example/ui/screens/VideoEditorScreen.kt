@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.ContentCopy
@@ -39,12 +40,16 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FaceRetouchingNatural
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Warning
@@ -85,6 +90,9 @@ import com.example.ui.viewmodel.VideoEditorViewModel
 
 private enum class ActiveEditorSheet {
   NONE,
+  VISION_MOTION,
+  TEXT_GRAPHICS,
+  SUBTITLES_SYNC,
   TRIM_BEAT,
   SPEED_MOTION,
   FRAMING_EIS,
@@ -92,6 +100,7 @@ private enum class ActiveEditorSheet {
   SHADERS_FX,
   KEYFRAMES_MASKS,
   PROCEDURAL_BG,
+  AUDIO_VOICEOVER,
   TEMPLATES_EXPORT,
 }
 
@@ -101,6 +110,7 @@ fun VideoEditorScreen(
   projectId: Long,
   initialTitle: String?,
   onPlayExportedVideo: (String, String) -> Unit,
+  onOpenAudioStudio: () -> Unit = {},
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -331,6 +341,23 @@ fun VideoEditorScreen(
           }
         }
       }
+      item {
+        Surface(
+          color = if (state.drawingMode) Color(0xFF3A2D10) else Color(0xFF172033),
+          shape = RoundedCornerShape(10.dp),
+          border = if (state.drawingMode) BorderStroke(1.dp, Color(0xFFE5B95C)) else null,
+          modifier = Modifier.clickable { viewModel.toggleDrawingMode() }.testTag("editor_draw_chip"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(Icons.Default.Brush, contentDescription = null, tint = Color(0xFFE5B95C), modifier = Modifier.size(14.dp))
+            Text("رسم حر", style = MaterialTheme.typography.labelSmall, color = Color.White)
+          }
+        }
+      }
       if (state.compoundSelectionIds.size >= 2) {
         item {
           Surface(
@@ -351,7 +378,7 @@ fun VideoEditorScreen(
       }
     }
 
-    // 3. Live Video Preview Viewport + Guides + Eyedropper & Split Compare
+    // 3. Live Video Preview Viewport + Guides + Eyedropper & Split Compare + Interactive Freehand Drawing
     val isProxyActive =
       state.project.useProxyPreview &&
         state.project.clips.any { !it.proxyUri.isNullOrBlank() }
@@ -364,12 +391,15 @@ fun VideoEditorScreen(
       isPlaying = state.isPlaying,
       isProxyActive = isProxyActive,
       eyedropperMode = state.eyedropperMode,
+      drawingMode = state.drawingMode,
+      activeDrawingColorArgb = state.activeDrawingColorArgb,
       splitCompareEnabled = state.splitCompareEnabled,
       splitCompareX = state.splitCompareX,
       onTogglePlay = viewModel::togglePlayPause,
       onSeekRelativeMs = { delta -> viewModel.seekTimelineTo(state.playheadMs + delta) },
       onAddClipClick = { openAddMediaDialog(TrackType.MAIN_VIDEO) },
       onEyedropperPick = viewModel::pickWhiteBalanceAt,
+      onCommitDrawnPath = viewModel::commitDrawnPath,
       onSplitCompareXChange = viewModel::updateSplitCompareX,
     )
 
@@ -461,6 +491,26 @@ fun VideoEditorScreen(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       item {
+        EditorToolButton("الرؤية والتتبع", Icons.Default.FaceRetouchingNatural, Color(0xFF34D399)) {
+          if (state.selectedClip != null) activeSheet = ActiveEditorSheet.VISION_MOTION
+        }
+      }
+      item {
+        EditorToolButton("نصوص وقوالب", Icons.Default.Title, Color(0xFFE5B95C)) {
+          activeSheet = ActiveEditorSheet.TEXT_GRAPHICS
+        }
+      }
+      item {
+        EditorToolButton("ترجمة ومزامنة", Icons.Default.Subtitles, Color(0xFF38BDF8)) {
+          activeSheet = ActiveEditorSheet.SUBTITLES_SYNC
+        }
+      }
+      item {
+        EditorToolButton("صوت وتعليق", Icons.Default.GraphicEq, Color(0xFFE5B95C)) {
+          activeSheet = ActiveEditorSheet.AUDIO_VOICEOVER
+        }
+      }
+      item {
         EditorToolButton("مختبر الألوان", Icons.Default.Palette, Color(0xFFE5B95C)) {
           if (state.selectedClip != null) activeSheet = ActiveEditorSheet.COLOR_LAB
         }
@@ -538,6 +588,69 @@ fun VideoEditorScreen(
   // Sheets
   val activeClip = state.selectedClip
   when (activeSheet) {
+    ActiveEditorSheet.VISION_MOTION -> {
+      if (activeClip != null) {
+        EditorVisionAndMotionSheet(
+          project = state.project,
+          clip = activeClip,
+          isAnalyzing = state.isAnalyzing,
+          smilingCandidates = state.smilingFrameCandidates,
+          onScanFacesAndBlur = viewModel::scanFacesAndToggleBlur,
+          onToggleFaceBlur = viewModel::toggleFaceBlurEnabled,
+          onToggleFaceExclusion = viewModel::toggleFaceExclusion,
+          onScanObjects = viewModel::scanAndTrackObjects,
+          onUpdateObjectBinding = viewModel::updateTrackedObjectBinding,
+          onEnableAutoReframe = viewModel::enableSmartAutoReframe916,
+          onDisableAutoReframe = viewModel::disableSmartAutoReframe,
+          onFindBestSmilingFrames = viewModel::findBestSmilingFrames,
+          onInsertSmilingFreezeFrame = viewModel::insertSmilingCandidateAsFreezeFrame,
+          onAddManualBlur = viewModel::addManualBlurAtPlayhead,
+          onAddManualBlurKeyframe = viewModel::addManualBlurKeyframe,
+          onRemoveManualBlur = viewModel::removeManualBlurRegion,
+          onDismiss = { activeSheet = ActiveEditorSheet.NONE },
+        )
+      }
+    }
+    ActiveEditorSheet.TEXT_GRAPHICS -> {
+      EditorTextAndGraphicsSheet(
+        project = state.project,
+        playheadMs = state.playheadMs,
+        activeBrushStyle = state.activeBrushStyle,
+        activeDrawingColorArgb = state.activeDrawingColorArgb,
+        onAddTextLayer = viewModel::addTextLayer,
+        onRemoveTextLayer = viewModel::removeTextLayer,
+        onAddMotionTemplate = viewModel::addMotionTemplate,
+        onRemoveMotionTemplate = viewModel::removeMotionTemplate,
+        onStartInteractiveDraw = { style, color -> viewModel.toggleDrawingMode(style, color) },
+        onRemovePathDrawing = viewModel::removePathDrawing,
+        onUpdateQrOverlay = viewModel::updateQrOverlay,
+        onUpdateTimecode = viewModel::updateTimecodeStamp,
+        onUpdateWatermark = viewModel::updateWatermark,
+        onDismiss = { activeSheet = ActiveEditorSheet.NONE },
+      )
+    }
+    ActiveEditorSheet.SUBTITLES_SYNC -> {
+      EditorSubtitlesAndSyncSheet(
+        project = state.project,
+        playheadMs = state.playheadMs,
+        isAnalyzing = state.isAnalyzing,
+        lastSyncResult = state.lastAudioSyncResult,
+        youtubeChaptersText = state.youtubeChaptersText,
+        onImportSrt = viewModel::importSrtFromUri,
+        onExportSrt = viewModel::exportSrtToUri,
+        onAddSubtitleAtPlayhead = { txt -> viewModel.addSubtitleCueAtPlayhead(txt) },
+        onUpdateSubtitleCue = viewModel::updateSubtitleCue,
+        onDeleteSubtitleCue = viewModel::deleteSubtitleCue,
+        onAutoBreakLines = viewModel::autoBreakSubtitleLines,
+        onFixOverlaps = viewModel::fixSubtitleOverlaps,
+        onUpdateSubtitleStyle = viewModel::updateSubtitleStyle,
+        onSynchronizeClipAudio = viewModel::synchronizeSecondaryClipAudio,
+        onAddChapterAtPlayhead = viewModel::addChapterAtPlayhead,
+        onRemoveChapter = viewModel::removeChapter,
+        onToggleChapterBar = viewModel::toggleChapterProgressBar,
+        onDismiss = { activeSheet = ActiveEditorSheet.NONE },
+      )
+    }
     ActiveEditorSheet.TRIM_BEAT -> {
       if (activeClip != null) {
         TrimAndBeatSheet(
@@ -618,6 +731,25 @@ fun VideoEditorScreen(
       ProceduralBackgroundsSheet(
         isGenerating = state.isAnalyzing,
         onAddBackgroundClip = viewModel::addProceduralBackgroundClip,
+        onDismiss = { activeSheet = ActiveEditorSheet.NONE },
+      )
+    }
+    ActiveEditorSheet.AUDIO_VOICEOVER -> {
+      EditorAudioAndVoiceoverSheet(
+        playheadMs = state.playheadMs,
+        isRecordingVoiceover = state.isRecordingVoiceover,
+        voiceoverMeterDb = state.voiceoverMeterDb,
+        voiceoverElapsedMs = state.voiceoverElapsedMs,
+        isAnalyzing = state.isAnalyzing,
+        onToggleSyncedVoiceover = viewModel::toggleSyncedVoiceoverRecording,
+        onInsertSfx = viewModel::insertBuiltInSfxToTimeline,
+        onInsertSoundscape = viewModel::insertProceduralSoundscapeToTimeline,
+        onSynthesizeTts = viewModel::synthesizeTtsToTimeline,
+        onMasterAudio = viewModel::applyTimelineAudioMastering,
+        onOpenFullAudioStudio = {
+          activeSheet = ActiveEditorSheet.NONE
+          onOpenAudioStudio()
+        },
         onDismiss = { activeSheet = ActiveEditorSheet.NONE },
       )
     }

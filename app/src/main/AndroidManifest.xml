@@ -16,6 +16,9 @@
     <!-- Android 13+ Runtime Notification Permission for Foreground Services & WorkManager -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Audio Dictation for Arabic SpeechRecognizer Subtitle Editor -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".VidehatakApplication"
         android:allowBackup="true"

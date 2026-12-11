@@ -24,26 +24,57 @@ import com.example.data.repository.MediaRepository
 import com.example.data.repository.SettingsRepository
 import com.example.domain.model.MediaAsset
 import com.example.editor.AspectRatioPreset
+import com.example.editor.AudioSyncEngine
+import com.example.editor.AudioSyncResult
+import com.example.editor.AutoReframeConfig
 import com.example.editor.BeatGridConfig
 import com.example.editor.ClipAttributes
 import com.example.editor.EditMode
 import com.example.editor.ColorLabEngine
 import com.example.editor.EasingCurve
 import com.example.editor.EditorPresetTemplatePayload
+import com.example.editor.EditorSubtitleCue
 import com.example.editor.GuideOverlayMode
+import com.example.editor.ManualBlurRegion
+import com.example.editor.MlKitVisionEngine
+import com.example.editor.MotionTemplateLayer
+import com.example.editor.NormalizedBoxKeyframe
+import com.example.editor.NormalizedPoint
+import com.example.editor.ObjectAttachMode
+import com.example.editor.PathBrushStyle
+import com.example.editor.PathDrawLayer
 import com.example.editor.PortableProjectPackager
 import com.example.editor.ProceduralBgType
+import com.example.editor.QrOverlayConfig
 import com.example.editor.RenderEstimate
+import com.example.editor.SmilingFrameCandidate
+import com.example.editor.SubtitleBurnInConfig
+import com.example.editor.SubtitleEditorEngine
+import com.example.editor.TextLayerConfig
+import com.example.editor.TimecodeStampConfig
 import com.example.editor.TimelineClip
 import com.example.editor.TimelineEngine
 import com.example.editor.TimelineProjectState
 import com.example.editor.TrackType
 import com.example.editor.TransformKeyframe
+import com.example.editor.VideoChapter
 import com.example.editor.VideoExportResult
 import com.example.editor.VideoFrameAnalyzerEngine
 import com.example.editor.VideoScopeData
 import com.example.editor.VideoTransformerEngine
+import com.example.editor.WatermarkConfig
+import com.example.editor.audio.AndroidAudioCodecBridge
+import com.example.editor.audio.AndroidTtsSynthesisBridge
+import com.example.editor.audio.AudioCreativeGenerators
+import com.example.editor.audio.AudioDspChainConfig
+import com.example.editor.audio.AudioDspEngine
+import com.example.editor.audio.BuiltInSfxType
+import com.example.editor.audio.HumNotchMode
+import com.example.editor.audio.LiveStudioAudioRecorder
+import com.example.editor.audio.LufsTargetPreset
+import com.example.editor.audio.SoundscapePreset
 import com.example.editor.gl.ProceduralCarrierGenerator
+import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -85,10 +116,23 @@ data class VideoEditorUiState(
   val eyedropperMode: Boolean = false,
   val showScopes: Boolean = false,
   val videoScopeData: VideoScopeData = VideoScopeData(),
+  // Phase 6 UI State
+  val smilingFrameCandidates: List<SmilingFrameCandidate> = emptyList(),
+  val drawingMode: Boolean = false,
+  val activeBrushStyle: PathBrushStyle = PathBrushStyle.NEON_HIGHLIGHT,
+  val activeDrawingColorArgb: Long = 0xFFE5B95C,
+  val lastAudioSyncResult: AudioSyncResult? = null,
+  // Phase 7 Timeline Voiceover & Audio Studio Integration
+  val isRecordingVoiceover: Boolean = false,
+  val voiceoverMeterDb: Float = -60f,
+  val voiceoverElapsedMs: Long = 0L,
   val statusMessage: String? = null,
 ) {
   val selectedClip: TimelineClip?
     get() = project.clips.firstOrNull { it.id == selectedClipId } ?: project.clips.firstOrNull()
+
+  val youtubeChaptersText: String
+    get() = SubtitleEditorEngine.formatYouTubeChapters(project.chapters)
 }
 
 @OptIn(UnstableApi::class)
@@ -114,6 +158,9 @@ class VideoEditorViewModel(
   private var scopesJob: Job? = null
   private var preserveIncomingDraft = false
   private var lastOpenedProjectId: Long = -1L
+  private val voiceoverRecorder = LiveStudioAudioRecorder()
+  private var voiceoverJob: Job? = null
+  private val ttsBridge = AndroidTtsSynthesisBridge(application)
 
   init {
     viewModelScope.launch {
@@ -124,6 +171,16 @@ class VideoEditorViewModel(
     viewModelScope.launch {
       mediaRepository.allMediaFlow.collect { media ->
         _uiState.update { it.copy(libraryMedia = media) }
+      }
+    }
+    viewModelScope.launch {
+      voiceoverRecorder.liveMeterDb.collect { db ->
+        if (_uiState.value.isRecordingVoiceover) _uiState.update { it.copy(voiceoverMeterDb = db) }
+      }
+    }
+    viewModelScope.launch {
+      voiceoverRecorder.elapsedMs.collect { ms ->
+        if (_uiState.value.isRecordingVoiceover) _uiState.update { it.copy(voiceoverElapsedMs = ms) }
       }
     }
   }
@@ -1047,6 +1104,413 @@ class VideoEditorViewModel(
     }
   }
 
+  // --- Phase 6: Local ML Kit Vision, Overlays, Audio Sync & SRT Subtitles ---
+
+  fun updateProjectOverlays(
+    pushUndo: Boolean = true,
+    transform: (TimelineProjectState) -> TimelineProjectState,
+  ) {
+    val next = transform(_uiState.value.project)
+    applyStateInternal(next, pushUndo = pushUndo, scheduleSave = true)
+    scheduleLiveEffectsSync()
+  }
+
+  fun scanFacesAndToggleBlur(enableBlur: Boolean = true) {
+    val clip = _uiState.value.selectedClip ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val faces =
+        if (clip.attributes.trackedFaces.isNotEmpty()) clip.attributes.trackedFaces
+        else MlKitVisionEngine.scanFacesAcrossClip(getApplication(), clip)
+      _uiState.update { it.copy(isAnalyzing = false) }
+      updateSelectedClipAttributes { attr ->
+        attr.copy(autoFaceBlurEnabled = enableBlur, trackedFaces = faces)
+      }
+      postMessage(
+        if (faces.isEmpty()) "لم يتم العثور على وجوه واضحة في هذا المقطع"
+        else "تم رصد ${faces.size} وجوه محلياً عبر ML Kit وتفعيل تغبيش الخصوصية"
+      )
+    }
+  }
+
+  fun toggleFaceBlurEnabled(enabled: Boolean, intensity: Float) {
+    val clip = _uiState.value.selectedClip ?: return
+    if (enabled && clip.attributes.trackedFaces.isEmpty()) {
+      scanFacesAndToggleBlur(enableBlur = true)
+    } else {
+      updateSelectedClipAttributes { attr ->
+        attr.copy(autoFaceBlurEnabled = enabled, faceBlurIntensity = intensity.coerceIn(0.15f, 1.0f))
+      }
+    }
+  }
+
+  fun toggleFaceExclusion(clusterId: Int) {
+    updateSelectedClipAttributes { attr ->
+      attr.copy(
+        trackedFaces =
+          attr.trackedFaces.map { f ->
+            if (f.clusterId == clusterId) f.copy(excludedFromBlur = !f.excludedFromBlur) else f
+          }
+      )
+    }
+  }
+
+  fun scanAndTrackObjects() {
+    val clip = _uiState.value.selectedClip ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val objs = MlKitVisionEngine.trackObjectsAcrossClip(getApplication(), clip)
+      _uiState.update { it.copy(isAnalyzing = false) }
+      updateSelectedClipAttributes { attr ->
+        attr.copy(trackedObjects = objs)
+      }
+      postMessage(
+        if (objs.isEmpty()) "لم يتم رصد أجسام متحركة بارزة في المقطع"
+        else "تم تتبع ${objs.size} أجسام بنجاح لربط سهم أو نص أو تغبيش"
+      )
+    }
+  }
+
+  fun updateTrackedObjectBinding(trackingId: Int, mode: ObjectAttachMode, customLabel: String) {
+    updateSelectedClipAttributes { attr ->
+      attr.copy(
+        trackedObjects =
+          attr.trackedObjects.map { o ->
+            if (o.trackingId == trackingId) {
+              o.copy(attachMode = mode, customLabelText = customLabel.ifBlank { o.labelAr })
+            } else {
+              o
+            }
+          }
+      )
+    }
+  }
+
+  fun enableSmartAutoReframe916() {
+    val clip = _uiState.value.selectedClip ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val reframe = MlKitVisionEngine.analyzeAutoReframeCenters(getApplication(), clip)
+      _uiState.update { it.copy(isAnalyzing = false) }
+      val cur = _uiState.value.project
+      val updated =
+        cur.copy(
+          aspectRatio = AspectRatioPreset.RATIO_9_16,
+          clips =
+            cur.clips.map { c ->
+              if (c.id == clip.id) c.copy(attributes = c.attributes.copy(autoReframe = reframe))
+              else c
+            },
+        )
+      applyStateInternal(updated, pushUndo = true, scheduleSave = true)
+      syncPlayerQueue(updated)
+      postMessage("تم تفعيل إعادة التأطير الذكي 9:16 المتتبع للوجه (${reframe.samples.size} عينة)")
+    }
+  }
+
+  fun disableSmartAutoReframe() {
+    updateSelectedClipAttributes { it.copy(autoReframe = AutoReframeConfig(enabled = false)) }
+    postMessage("تم إيقاف إعادة التأطير التلقائي")
+  }
+
+  fun findBestSmilingFrames() {
+    val clip = _uiState.value.selectedClip ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val candidates = MlKitVisionEngine.findBestSmilingFrames(getApplication(), clip)
+      _uiState.update { it.copy(isAnalyzing = false, smilingFrameCandidates = candidates) }
+      postMessage(
+        if (candidates.isEmpty()) "لم يتم العثور على وجوه مبتسمة في هذا المقطع"
+        else "تم اختيار أفضل ${candidates.size} لقطات مبتسمة للمصغرات"
+      )
+    }
+  }
+
+  fun insertSmilingCandidateAsFreezeFrame(candidate: SmilingFrameCandidate) {
+    val target = _uiState.value.selectedClip ?: return
+    val next =
+      TimelineEngine.insertFreezeFrame(
+        state = _uiState.value.project,
+        targetClipId = target.id,
+        playheadMs = _uiState.value.playheadMs,
+        freezeImageUri = candidate.previewUriString,
+        freezeDurationMs = 2000L,
+      )
+    applyStateInternal(next, pushUndo = true, scheduleSave = true)
+    syncPlayerQueue(next)
+    postMessage("تم إدراج اللقطة المبتسمة في الخط الزمني")
+  }
+
+  fun addManualBlurAtPlayhead(centerX: Float, centerY: Float, widthNorm: Float, heightNorm: Float) {
+    val clip = _uiState.value.selectedClip ?: return
+    val startMs = _uiState.value.playheadMs
+    val endMs = (startMs + 4000L).coerceAtMost(clip.timelineStartMs + TimelineEngine.effectiveDurationMs(clip))
+    val region =
+      ManualBlurRegion(
+        id = UUID.randomUUID().toString(),
+        title = "منطقة تغبيش (${clip.attributes.manualBlurRegions.size + 1})",
+        startMs = startMs,
+        endMs = endMs.coerceAtLeast(startMs + 500L),
+        keyframes = listOf(NormalizedBoxKeyframe(0f, centerX, centerY, widthNorm, heightNorm)),
+      )
+    updateSelectedClipAttributes { attr ->
+      attr.copy(manualBlurRegions = attr.manualBlurRegions + region)
+    }
+    postMessage("تمت إضافة منطقة تغبيش متحركة قابلة للتحريك عبر Keyframes")
+  }
+
+  fun addManualBlurKeyframe(regionId: String, centerX: Float, centerY: Float, widthNorm: Float, heightNorm: Float) {
+    val playhead = _uiState.value.playheadMs
+    updateSelectedClipAttributes { attr ->
+      attr.copy(
+        manualBlurRegions =
+          attr.manualBlurRegions.map { reg ->
+            if (reg.id != regionId) reg
+            else {
+              val span = (reg.endMs - reg.startMs).coerceAtLeast(300L).toFloat()
+              val frac = ((playhead - reg.startMs).toFloat() / span).coerceIn(0f, 1f)
+              val kf = NormalizedBoxKeyframe(frac, centerX, centerY, widthNorm, heightNorm)
+              val filtered = reg.keyframes.filterNot { kotlin.math.abs(it.timeFraction - frac) < 0.04f }
+              reg.copy(keyframes = (filtered + kf).sortedBy { it.timeFraction })
+            }
+          }
+      )
+    }
+    postMessage("تم تثبيت موضع التغبيش عند مؤشر الزمن")
+  }
+
+  fun removeManualBlurRegion(regionId: String) {
+    updateSelectedClipAttributes { attr ->
+      attr.copy(manualBlurRegions = attr.manualBlurRegions.filterNot { it.id == regionId })
+    }
+  }
+
+  fun addTextLayer(layer: TextLayerConfig) {
+    if (layer.useVideoMatte) {
+      updateSelectedClipAttributes { attr -> attr.copy(textMatteLayer = layer) }
+      updateProjectOverlays { prj -> prj.copy(textLayers = prj.textLayers.filterNot { it.id == layer.id } + layer) }
+      postMessage("تم تفعيل قالب الفيديو داخل حروف النص (Text Matte)")
+    } else {
+      updateProjectOverlays { prj -> prj.copy(textLayers = prj.textLayers + layer) }
+      postMessage("تمت إضافة طبقة نص عربي احترافي")
+    }
+  }
+
+  fun removeTextLayer(id: String) {
+    val clip = _uiState.value.selectedClip
+    if (clip?.attributes?.textMatteLayer?.id == id) {
+      updateSelectedClipAttributes { it.copy(textMatteLayer = null) }
+    }
+    updateProjectOverlays { prj -> prj.copy(textLayers = prj.textLayers.filterNot { it.id == id }) }
+  }
+
+  fun addMotionTemplate(tpl: MotionTemplateLayer) {
+    updateProjectOverlays { prj -> prj.copy(motionTemplates = prj.motionTemplates + tpl) }
+    postMessage("تمت إضافة قالب: ${tpl.type.labelAr}")
+  }
+
+  fun removeMotionTemplate(id: String) {
+    updateProjectOverlays { prj -> prj.copy(motionTemplates = prj.motionTemplates.filterNot { it.id == id }) }
+  }
+
+  fun toggleDrawingMode(
+    brushStyle: PathBrushStyle? = null,
+    colorArgb: Long? = null,
+  ) {
+    _uiState.update { st ->
+      val nextDraw = if (brushStyle == null && colorArgb == null) !st.drawingMode else true
+      st.copy(
+        drawingMode = nextDraw,
+        eyedropperMode = false,
+        activeBrushStyle = brushStyle ?: st.activeBrushStyle,
+        activeDrawingColorArgb = colorArgb ?: st.activeDrawingColorArgb,
+        statusMessage = if (nextDraw) "ارسم بإصبعك مباشرة فوق الفيديو ثم حرّر للحفظ كطبقة متحركة" else null,
+      )
+    }
+  }
+
+  fun commitDrawnPath(points: List<NormalizedPoint>) {
+    if (points.size < 2) return
+    val st = _uiState.value
+    val startMs = st.playheadMs
+    val endMs = (startMs + 4500L).coerceAtLeast(startMs + 1000L)
+    val layer =
+      PathDrawLayer(
+        id = UUID.randomUUID().toString(),
+        title = "${st.activeBrushStyle.labelAr} #${st.project.pathDrawings.size + 1}",
+        points = points,
+        colorArgb = st.activeDrawingColorArgb,
+        brushStyle = st.activeBrushStyle,
+        startMs = startMs,
+        endMs = endMs,
+        animateReveal = true,
+      )
+    _uiState.update { it.copy(drawingMode = false) }
+    updateProjectOverlays { prj -> prj.copy(pathDrawings = prj.pathDrawings + layer) }
+    postMessage("تم حفظ الرسم التوضيحي بحركة كشف المسار")
+  }
+
+  fun removePathDrawing(id: String) {
+    updateProjectOverlays { prj -> prj.copy(pathDrawings = prj.pathDrawings.filterNot { it.id == id }) }
+  }
+
+  fun updateQrOverlay(config: QrOverlayConfig) {
+    updateProjectOverlays(pushUndo = false) { it.copy(qrOverlay = config) }
+  }
+
+  fun updateTimecodeStamp(config: TimecodeStampConfig) {
+    updateProjectOverlays(pushUndo = false) { it.copy(timecodeStamp = config) }
+  }
+
+  fun updateWatermark(config: WatermarkConfig) {
+    updateProjectOverlays(pushUndo = false) { it.copy(watermark = config) }
+  }
+
+  fun addChapterAtPlayhead(title: String) {
+    val clean = title.trim().ifEmpty { "فصل جديد" }
+    val ts = _uiState.value.playheadMs
+    val ch = VideoChapter(id = UUID.randomUUID().toString(), startMs = ts, title = clean)
+    updateProjectOverlays { prj ->
+      prj.copy(
+        chapters = (prj.chapters + ch).sortedBy { it.startMs },
+        chapterProgressBar = prj.chapterProgressBar.copy(enabled = true),
+      )
+    }
+    postMessage("تمت إضافة فصل «$clean»")
+  }
+
+  fun removeChapter(id: String) {
+    updateProjectOverlays { prj -> prj.copy(chapters = prj.chapters.filterNot { it.id == id }) }
+  }
+
+  fun toggleChapterProgressBar(enabled: Boolean) {
+    updateProjectOverlays(pushUndo = false) { prj ->
+      prj.copy(chapterProgressBar = prj.chapterProgressBar.copy(enabled = enabled))
+    }
+  }
+
+  fun synchronizeSecondaryClipAudio(targetClipId: String) {
+    val clips = _uiState.value.project.clips
+    val referenceClip =
+      clips.firstOrNull { it.trackType == TrackType.MAIN_VIDEO && !it.isFreezeFrame } ?: run {
+        postMessage("أضف مقطع فيديو مرجعي في المسار الرئيسي أولاً")
+        return
+      }
+    val targetClip = clips.firstOrNull { it.id == targetClipId && it.id != referenceClip.id } ?: return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val res = AudioSyncEngine.synchronizeClipAudioOffset(getApplication(), referenceClip, targetClip)
+      _uiState.update { it.copy(isAnalyzing = false, lastAudioSyncResult = res) }
+      if (res == null) {
+        postMessage("تعذّر استخراج الصوت للمزامنة من أحد المسارين")
+        return@launch
+      }
+      val syncedStart = (referenceClip.timelineStartMs + res.offsetMs).coerceAtLeast(0L)
+      updateProjectOverlays { prj ->
+        prj.copy(
+          clips = prj.clips.map { c ->
+            if (c.id == targetClip.id) c.copy(timelineStartMs = syncedStart) else c
+          }
+        )
+      }
+      postMessage("تمت المزامنة الصوتية التلقائية (إزاحة ${res.offsetMs}ms · دقة ${(res.confidence * 100).roundToInt()}%)")
+    }
+  }
+
+  fun importSrtFromUri(uri: Uri) {
+    viewModelScope.launch {
+      val raw =
+        withContext(Dispatchers.IO) {
+          runCatching {
+            getApplication<Application>().contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+              it.readText()
+            }
+          }.getOrNull()
+        }
+      if (raw.isNullOrBlank()) {
+        postMessage("تعذّر قراءة ملف الترجمة SRT")
+        return@launch
+      }
+      val cues = SubtitleEditorEngine.importFromSrtText(raw)
+      if (cues.isEmpty()) {
+        postMessage("ملف SRT فارغ أو بصيغة غير صالحة")
+        return@launch
+      }
+      updateProjectOverlays { prj -> prj.copy(subtitles = cues) }
+      postMessage("تم استيراد ${cues.size} جملة ترجمة من ملف .srt")
+    }
+  }
+
+  fun exportSrtToUri(uri: Uri) {
+    val cues = _uiState.value.project.subtitles
+    if (cues.isEmpty()) {
+      postMessage("لا توجد جمل ترجمة لتصديرها")
+      return
+    }
+    viewModelScope.launch {
+      val content = SubtitleEditorEngine.exportToSrtText(cues)
+      val ok =
+        withContext(Dispatchers.IO) {
+          runCatching {
+            getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+              it.write(content)
+            }
+            true
+          }.getOrDefault(false)
+        }
+      postMessage(if (ok) "تم تصدير ملف الترجمة .srt بنجاح" else "تعذّر حفظ ملف .srt")
+    }
+  }
+
+  fun addSubtitleCueAtPlayhead(text: String, durationMs: Long = 2600L) {
+    val clean = text.trim()
+    if (clean.isEmpty()) return
+    val start = _uiState.value.playheadMs
+    val cue =
+      EditorSubtitleCue(
+        id = UUID.randomUUID().toString(),
+        startMs = start,
+        endMs = start + durationMs.coerceAtLeast(600L),
+        text = clean,
+      )
+    updateProjectOverlays { prj ->
+      prj.copy(subtitles = (prj.subtitles + cue).sortedBy { it.startMs })
+    }
+    postMessage("تمت إضافة جملة ترجمة عند ${SubtitleEditorEngine.formatSrtTime(start)}")
+  }
+
+  fun updateSubtitleCue(cue: EditorSubtitleCue) {
+    updateProjectOverlays { prj ->
+      prj.copy(subtitles = prj.subtitles.map { if (it.id == cue.id) cue else it }.sortedBy { it.startMs })
+    }
+  }
+
+  fun deleteSubtitleCue(id: String) {
+    updateProjectOverlays { prj ->
+      prj.copy(subtitles = prj.subtitles.filterNot { it.id == id })
+    }
+  }
+
+  fun autoBreakSubtitleLines() {
+    updateProjectOverlays { prj ->
+      prj.copy(subtitles = SubtitleEditorEngine.autoBreakLongLines(prj.subtitles))
+    }
+    postMessage("تم تقسيم السطور الطويلة في الترجمة تلقائياً")
+  }
+
+  fun fixSubtitleOverlaps() {
+    updateProjectOverlays { prj ->
+      prj.copy(subtitles = SubtitleEditorEngine.fixOverlappingCues(prj.subtitles))
+    }
+    postMessage("تم إصلاح تداخل أوقات الترجمة وضمان تسلسلها")
+  }
+
+  fun updateSubtitleStyle(transform: (SubtitleBurnInConfig) -> SubtitleBurnInConfig) {
+    updateProjectOverlays(pushUndo = false) { prj ->
+      prj.copy(subtitleStyle = transform(prj.subtitleStyle))
+    }
+  }
+
   private fun refreshLiveScopes() {
     val clip = _uiState.value.selectedClip ?: return
     scopesJob?.cancel()
@@ -1078,7 +1542,7 @@ class VideoEditorViewModel(
     val st = _uiState.value
     val activeClip = st.selectedClip
     val splitX = if (st.splitCompareEnabled) st.splitCompareX else -1f
-    val fx = VideoTransformerEngine.buildLivePreviewEffects(st.project, activeClip, splitX)
+    val fx = VideoTransformerEngine.buildLivePreviewEffects(st.project, activeClip, splitX, getApplication())
     player.setVideoEffects(fx)
   }
 
@@ -1102,6 +1566,223 @@ class VideoEditorViewModel(
         runCatching { retriever.release() }
       }
     }
+
+  fun addExternalAudioToDraft(uriString: String, displayName: String) {
+    if (_uiState.value.project.projectId == 0L) {
+      preserveIncomingDraft = true
+    }
+    addClipsFromUris(listOf(uriString.toUri()), TrackType.AUDIO)
+    postMessage("تمت إضافة «$displayName» إلى مسار الصوت بالمحرر")
+  }
+
+  fun toggleSyncedVoiceoverRecording(cleanHum: Boolean = true) {
+    if (_uiState.value.isRecordingVoiceover) {
+      voiceoverRecorder.stopRecording()
+      exoPlayer?.pause()
+      return
+    }
+    val startAtMs = _uiState.value.playheadMs
+    _uiState.update { it.copy(isRecordingVoiceover = true, voiceoverElapsedMs = 0L) }
+    // Play timeline silently/quietly for synced narration if available
+    exoPlayer?.let { player ->
+      if (player.mediaItemCount > 0 && !player.isPlaying) {
+        player.play()
+      }
+    }
+    voiceoverJob =
+      viewModelScope.launch {
+        val captured = voiceoverRecorder.recordUntilStopped(sampleRate = 44100, liveCleanHum = cleanHum)
+        _uiState.update { it.copy(isRecordingVoiceover = false) }
+        exoPlayer?.pause()
+        if (captured == null || captured.frameCount == 0) {
+          postMessage("لم يتم التقاط صوت لتعليق الفيديو")
+          return@launch
+        }
+        val dir = File(getApplication<Application>().cacheDir, "voiceovers").apply { mkdirs() }
+        val wavFile = File(dir, "vo_${System.currentTimeMillis()}.wav")
+        withContext(Dispatchers.IO) {
+          wavFile.writeBytes(AudioCreativeGenerators.writeWavBytes(captured))
+        }
+        val voClip =
+          TimelineClip(
+            id = UUID.randomUUID().toString(),
+            trackType = TrackType.AUDIO,
+            sourceUri = Uri.fromFile(wavFile).toString(),
+            displayName = "تعليق_صوتي_${(startAtMs / 1000)}s",
+            sourceDurationMs = captured.durationMs.coerceAtLeast(300L),
+            trimStartMs = 0L,
+            trimEndMs = captured.durationMs.coerceAtLeast(300L),
+            timelineStartMs = startAtMs,
+          )
+        val next = TimelineEngine.appendClip(_uiState.value.project, voClip, TrackType.AUDIO, atTimelineMs = startAtMs)
+        applyStateInternal(next, pushUndo = true, scheduleSave = true, preferredSelectedId = voClip.id)
+        postMessage("تم إدراج التعليق الصوتي المتزامن (${captured.durationMs / 1000.0} ث) على المسار الصوتي")
+      }
+  }
+
+  fun insertBuiltInSfxToTimeline(type: BuiltInSfxType) {
+    val insertAtMs = _uiState.value.playheadMs
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val sfxFile =
+        withContext(Dispatchers.IO) {
+          val buf = AudioCreativeGenerators.generateBuiltInSfx(type, 44100)
+          val dir = File(getApplication<Application>().cacheDir, "timeline_sfx").apply { mkdirs() }
+          File(dir, "sfx_${type.name}_${System.currentTimeMillis()}.wav").also {
+            it.writeBytes(AudioCreativeGenerators.writeWavBytes(buf))
+          }
+        }
+      _uiState.update { it.copy(isAnalyzing = false) }
+      val clip =
+        TimelineClip(
+          id = UUID.randomUUID().toString(),
+          trackType = TrackType.AUDIO,
+          sourceUri = Uri.fromFile(sfxFile).toString(),
+          displayName = "SFX: ${type.labelAr}",
+          sourceDurationMs = type.durationMs.toLong().coerceAtLeast(250L),
+          trimStartMs = 0L,
+          trimEndMs = type.durationMs.toLong().coerceAtLeast(250L),
+          timelineStartMs = insertAtMs,
+        )
+      val next = TimelineEngine.appendClip(_uiState.value.project, clip, TrackType.AUDIO, atTimelineMs = insertAtMs)
+      applyStateInternal(next, pushUndo = true, scheduleSave = true, preferredSelectedId = clip.id)
+      postMessage("تمت إضافة مؤثر «${type.labelAr}» على مسار الصوت")
+    }
+  }
+
+  fun insertProceduralSoundscapeToTimeline(preset: SoundscapePreset, durationSec: Int = 15) {
+    val insertAtMs = _uiState.value.playheadMs
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val outFile =
+        withContext(Dispatchers.IO) {
+          val buf = AudioCreativeGenerators.generateSoundscape(preset, durationSeconds = durationSec, bpm = 82, sampleRate = 44100)
+          val dir = File(getApplication<Application>().cacheDir, "timeline_bgm").apply { mkdirs() }
+          File(dir, "bgm_${preset.name}_${System.currentTimeMillis()}.wav").also {
+            it.writeBytes(AudioCreativeGenerators.writeWavBytes(buf))
+          }
+        }
+      _uiState.update { it.copy(isAnalyzing = false) }
+      val durMs = (durationSec * 1000L).coerceAtLeast(1000L)
+      val clip =
+        TimelineClip(
+          id = UUID.randomUUID().toString(),
+          trackType = TrackType.AUDIO,
+          sourceUri = Uri.fromFile(outFile).toString(),
+          displayName = preset.labelAr,
+          sourceDurationMs = durMs,
+          trimStartMs = 0L,
+          trimEndMs = durMs,
+          timelineStartMs = insertAtMs,
+        )
+      val next = TimelineEngine.appendClip(_uiState.value.project, clip, TrackType.AUDIO, atTimelineMs = insertAtMs)
+      applyStateInternal(next, pushUndo = true, scheduleSave = true, preferredSelectedId = clip.id)
+      postMessage("تم إدراج خلفية «${preset.labelAr}» إلى مسار الصوت")
+    }
+  }
+
+  fun synthesizeTtsToTimeline(text: String, languageTag: String = "ar") {
+    val clean = text.trim()
+    if (clean.isEmpty()) return
+    val insertAtMs = _uiState.value.playheadMs
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val dir = File(getApplication<Application>().cacheDir, "timeline_tts").apply { mkdirs() }
+      val outFile = File(dir, "tts_tl_${System.currentTimeMillis()}.wav")
+      val ok = ttsBridge.synthesizeTextToWav(clean, languageTag, 1.0f, 1.0f, outFile)
+      if (!ok) {
+        _uiState.update { it.copy(isAnalyzing = false) }
+        postMessage("تعذّر توليد نطق TTS — تأكد من تثبيت محرك النص إلى كلام")
+        return@launch
+      }
+      val extracted = extractClipFromUri(Uri.fromFile(outFile), TrackType.AUDIO).copy(displayName = "TTS: ${clean.take(18)}")
+      _uiState.update { it.copy(isAnalyzing = false) }
+      val next = TimelineEngine.appendClip(_uiState.value.project, extracted, TrackType.AUDIO, atTimelineMs = insertAtMs)
+      applyStateInternal(next, pushUndo = true, scheduleSave = true, preferredSelectedId = extracted.id)
+      postMessage("تم توليد وإدراج نطق TTS على مسار الصوت")
+    }
+  }
+
+  fun applyTimelineAudioMastering(
+    lufsPreset: LufsTargetPreset = LufsTargetPreset.YOUTUBE,
+    cleanHumAndNoise: Boolean = true,
+    autoDuckMusicUnderMain: Boolean = false,
+  ) {
+    val clips = _uiState.value.project.clips
+    val targetAudio =
+      _uiState.value.selectedClip?.takeIf { it.trackType == TrackType.AUDIO }
+        ?: clips.firstOrNull { it.trackType == TrackType.AUDIO }
+    val mainClip = clips.firstOrNull { it.trackType == TrackType.MAIN_VIDEO && !it.isFreezeFrame }
+
+    if (targetAudio == null && mainClip == null) {
+      postMessage("لا يوجد مسار صوتي أو فيديو للمعالجة")
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAnalyzing = true) }
+      val dir = File(getApplication<Application>().cacheDir, "mastered_audio").apply { mkdirs() }
+      val processedUri: String? =
+        withContext(Dispatchers.IO) {
+          if (autoDuckMusicUnderMain && targetAudio != null && mainClip != null) {
+            val voice = AndroidAudioCodecBridge.decodeUriToStereoPcm(getApplication(), mainClip.sourceUri.toUri(), 44100, mainClip.trimStartMs, mainClip.trimEndMs)
+            val music = AndroidAudioCodecBridge.decodeUriToStereoPcm(getApplication(), targetAudio.sourceUri.toUri(), 44100, targetAudio.trimStartMs, targetAudio.trimEndMs)
+            if (voice != null && music != null) {
+              val mixed = AudioDspEngine.mixWithAutoDucking(voice, music)
+              val normed = if (lufsPreset != LufsTargetPreset.NONE) AudioDspEngine.normalizeToLufs(mixed, lufsPreset.targetLufs) else mixed
+              val outFile = File(dir, "ducked_${System.currentTimeMillis()}.wav")
+              outFile.writeBytes(AudioCreativeGenerators.writeWavBytes(normed))
+              return@withContext Uri.fromFile(outFile).toString()
+            }
+          }
+          val src = targetAudio ?: mainClip ?: return@withContext null
+          val pcm = AndroidAudioCodecBridge.decodeUriToStereoPcm(getApplication(), src.sourceUri.toUri(), 44100, src.trimStartMs, src.trimEndMs)
+            ?: return@withContext null
+          val cfg =
+            AudioDspChainConfig(
+              humNotchMode = if (cleanHumAndNoise) HumNotchMode.BOTH_50_60 else HumNotchMode.OFF,
+              spectralNoiseReduction = if (cleanHumAndNoise) 0.35f else 0f,
+              deEsserAmount = if (cleanHumAndNoise) 0.4f else 0f,
+              compressorEnabled = true,
+              lufsTarget = lufsPreset,
+              podcastMasterOneTap = cleanHumAndNoise,
+            )
+          val processed = AudioDspEngine.processDspChain(pcm, cfg)
+          val outFile = File(dir, "master_${System.currentTimeMillis()}.wav")
+          outFile.writeBytes(AudioCreativeGenerators.writeWavBytes(processed))
+          Uri.fromFile(outFile).toString()
+        }
+
+      _uiState.update { it.copy(isAnalyzing = false) }
+      if (processedUri == null) {
+        postMessage("تعذّر معالجة الصوت لهذا المقطع")
+        return@launch
+      }
+
+      if (targetAudio != null) {
+        val updated =
+          _uiState.value.project.copy(
+            clips =
+              _uiState.value.project.clips.map { c ->
+                if (c.id == targetAudio.id) {
+                  c.copy(
+                    sourceUri = processedUri,
+                    displayName = "${c.displayName} (Mastered)",
+                    trimStartMs = 0L,
+                    trimEndMs = c.sourceSpanMs,
+                  )
+                } else c
+              }
+          )
+        applyStateInternal(updated, pushUndo = true, scheduleSave = true)
+        postMessage("تم تطبيق ماسترينج الصوت (${lufsPreset.labelAr}) على المسار الصوتي")
+      } else {
+        val extracted = extractClipFromUri(processedUri.toUri(), TrackType.AUDIO).copy(displayName = "صوت_نظيف_Mastered")
+        val next = TimelineEngine.appendClip(_uiState.value.project, extracted, TrackType.AUDIO, atTimelineMs = 0L)
+        applyStateInternal(next, pushUndo = true, scheduleSave = true, preferredSelectedId = extracted.id)
+        postMessage("تمت معالجة الصوت وإضافته كمسار صوتي محسّن")
+      }
+    }
+  }
 
   fun clearMessage() {
     _uiState.update { it.copy(statusMessage = null) }
@@ -1204,7 +1885,7 @@ class VideoEditorViewModel(
     val wasPlaying = player.isPlaying
     val st = _uiState.value
     val splitX = if (st.splitCompareEnabled) st.splitCompareX else -1f
-    player.setVideoEffects(VideoTransformerEngine.buildLivePreviewEffects(project, st.selectedClip, splitX))
+    player.setVideoEffects(VideoTransformerEngine.buildLivePreviewEffects(project, st.selectedClip, splitX, getApplication()))
     player.setMediaItems(playableItems, true)
     player.prepare()
     player.playWhenReady = wasPlaying
@@ -1295,6 +1976,11 @@ class VideoEditorViewModel(
     super.onCleared()
     autoSaveJob?.cancel()
     playheadJob?.cancel()
+    liveEffectsJob?.cancel()
+    scopesJob?.cancel()
+    voiceoverJob?.cancel()
+    voiceoverRecorder.stopRecording()
+    ttsBridge.release()
     exoPlayer?.release()
     exoPlayer = null
     _uiState.value.clipThumbnails.values.flatten().forEach { bmp ->

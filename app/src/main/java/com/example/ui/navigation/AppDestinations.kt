@@ -28,6 +28,8 @@ sealed interface AppRoute {
 
   @Serializable data class VideoEditor(val projectId: Long = 0L, val initialTitle: String = "", val seedMediaUri: String = "") : AppRoute
 
+  @Serializable data object AudioStudio : AppRoute
+
   @Serializable
   data class RoadmapModulePreview(
     val phaseNumber: Int,
@@ -56,8 +58,18 @@ object VidehatakRoadmap {
         "Keyframes بـ Easing، إزالة الكروما + Spill، المنظور 4 زوايا، الأقنعة، Reinhard Color Match، قطّارة WB، .cube 3D LUTs، Video Scopes، Zebra، 23 Shaders، وعد 3-2-1",
         isCompleted = true,
       ),
-      RoadmapPhaseInfo(6, "الإشارات المرجعية والملاحظات", "تثبيت لحظات الفيديو مع ملاحظات زمنية ووسوم ملونة"),
-      RoadmapPhaseInfo(7, "الخزنة الخاصة المشفرة", "حماية المقاطع الحساسة بقفل البصمة وتشفير محلي آمن"),
+      RoadmapPhaseInfo(
+        6,
+        "الذكاء البصري المحلي، الطبقات، المزامنة، والترجمة",
+        "ML Kit تغبيش الوجوه وتتبع الأجسام، إعادة التأطير 9:16، أفضل لقطة مبتسمة، نصوص وقناع الفيديو، قوالب الحركة، الرسم الحر، QR، العلامة المرتدة، مزامنة الصوت، SRT + كاريوكي + إملاء عربي، وفصول يوتيوب",
+        isCompleted = true,
+      ),
+      RoadmapPhaseInfo(
+        7,
+        "هندسة الصوت الكاملة والإنتاج الإبداعي",
+        "استخراج/تحويل MP3/M4A/WAV/OGG/FLAC + ID3 + نغمة رنين 30s، محلل 32-Band FFT، تداخل 200ms، حذف الصمت، عزل الضوضاء والطنين 50/60Hz، De-Esser/De-Click، Mid-Side كاريوكي، WSOLA والـ Pitch، K-Weighted LUFS (-14/-12/-16)، Auto-Ducking، 8D، مسجل الاستوديو والتعليق المتزامن، TTS، SFX، وAudiogram Pro MP4",
+        isCompleted = true,
+      ),
       RoadmapPhaseInfo(8, "القوالب الشخصية والمحرر المتقدم", "حفظ قوالب التصدير الشخصية وتحرير المشاهد المتعددة"),
       RoadmapPhaseInfo(9, "معالج الصوت الاحترافي", "استخراج MP3/AAC، تحسين وضوح الصوت، وعزل الضوضاء"),
       RoadmapPhaseInfo(10, "محول الصور المتحركة والملصقات", "تحويل لقطات الفيديو إلى GIF/WebP عالية الجودة"),

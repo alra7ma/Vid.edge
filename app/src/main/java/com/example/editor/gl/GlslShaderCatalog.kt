@@ -83,6 +83,16 @@ object GlslShaderCatalog {
     // Broadcast Safe Zebra
     uniform int uShowZebra;
 
+    // Phase 6: Smart Face-Centered Auto Reframe (e.g. 16:9 -> 9:16)
+    uniform int uUseReframe;
+    uniform float uReframeCenterX; // 0..1
+    uniform float uReframeSpanX;   // fraction of source width kept (e.g. 0.316)
+
+    // Phase 6: Privacy Blur Regions (up to 4 simultaneous face/object/manual boxes)
+    uniform int uBlurCount;
+    uniform vec4 uBlurBoxes[4]; // (centerX, centerY_GL, halfW, halfH)
+    uniform float uBlurIntensity;
+
     float hash21(vec2 p) {
       p = fract(p * vec2(123.34, 456.21));
       p += dot(p, p + 45.32);
@@ -538,6 +548,13 @@ object GlslShaderCatalog {
         baseUv = p.xy / max(p.z, 0.0001);
       }
 
+      // Apply Smart Face-Centered Auto Reframe horizontal pan
+      if (uUseReframe == 1) {
+        float halfSpan = clamp(uReframeSpanX * 0.5, 0.12, 0.5);
+        float safeCx = clamp(uReframeCenterX, halfSpan, 1.0 - halfSpan);
+        baseUv.x = clamp(safeCx + (baseUv.x - 0.5) * (halfSpan * 2.0), 0.0, 1.0);
+      }
+
       // Optional transition UV displacement
       vec2 transUv = baseUv;
       float transAlpha = 1.0;
@@ -573,6 +590,33 @@ object GlslShaderCatalog {
 
       vec4 origSample = texture2D(uTexSampler, clamp(transUv, 0.0, 1.0));
       vec4 fxSample = sampleEffectColor(transUv, uTimeSec);
+
+      // Phase 6 Privacy Blur (Face Blur, Object Tracking Blur, Manual Keyframed Blur)
+      if (uBlurCount > 0 && uProceduralBgMode == 0 && transUv.x >= 0.0 && transUv.x <= 1.0 && transUv.y >= 0.0 && transUv.y <= 1.0) {
+        float blurAmt = 0.0;
+        for (int bi = 0; bi < 4; bi++) {
+          if (bi < uBlurCount) {
+            vec4 b = uBlurBoxes[bi];
+            vec2 d = abs(transUv - b.xy) / max(b.zw, vec2(0.015));
+            float ellip = length(d);
+            blurAmt = max(blurAmt, 1.0 - smoothstep(0.82, 1.08, ellip));
+          }
+        }
+        if (blurAmt > 0.01) {
+          float rad = mix(0.008, 0.026, clamp(uBlurIntensity, 0.1, 1.0));
+          vec3 bAcc = fxSample.rgb * 0.2;
+          bAcc += texture2D(uTexSampler, clamp(transUv + vec2(rad, 0.0), 0.0, 1.0)).rgb * 0.1;
+          bAcc += texture2D(uTexSampler, clamp(transUv - vec2(rad, 0.0), 0.0, 1.0)).rgb * 0.1;
+          bAcc += texture2D(uTexSampler, clamp(transUv + vec2(0.0, rad), 0.0, 1.0)).rgb * 0.1;
+          bAcc += texture2D(uTexSampler, clamp(transUv - vec2(0.0, rad), 0.0, 1.0)).rgb * 0.1;
+          bAcc += texture2D(uTexSampler, clamp(transUv + vec2(rad * 0.7, rad * 0.7), 0.0, 1.0)).rgb * 0.1;
+          bAcc += texture2D(uTexSampler, clamp(transUv + vec2(-rad * 0.7, rad * 0.7), 0.0, 1.0)).rgb * 0.1;
+          bAcc += texture2D(uTexSampler, clamp(transUv + vec2(rad * 0.7, -rad * 0.7), 0.0, 1.0)).rgb * 0.1;
+          bAcc += texture2D(uTexSampler, clamp(transUv + vec2(-rad * 0.7, -rad * 0.7), 0.0, 1.0)).rgb * 0.1;
+          // Subtle frosted glass tint inside blurred privacy region
+          fxSample.rgb = mix(fxSample.rgb, bAcc, blurAmt);
+        }
+      }
       vec3 gradedRgb = (uHasColorGrading == 1) ? applyColorGrading(fxSample.rgb, transUv) : fxSample.rgb;
       vec4 finalRgba = applyChromaKey(vec4(gradedRgb, fxSample.a));
 

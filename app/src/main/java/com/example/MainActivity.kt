@@ -62,6 +62,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.ui.navigation.AppRoute
+import com.example.ui.screens.AudioStudioScreen
 import com.example.ui.screens.CodecInspectorScreen
 import com.example.ui.screens.DlnaCasterScreen
 import com.example.ui.screens.DownloadsCenterScreen
@@ -76,6 +77,7 @@ import com.example.ui.screens.TaskCenterAndRecipesScreen
 import com.example.ui.screens.VideoEditorScreen
 import com.example.ui.screens.WifiPortalScreen
 import com.example.ui.theme.VidehatakTheme
+import com.example.ui.viewmodel.AudioStudioViewModel
 import com.example.ui.viewmodel.ConnectivityAndTasksViewModel
 import com.example.ui.viewmodel.DownloadsUiState
 import com.example.ui.viewmodel.DownloadsViewModel
@@ -159,6 +161,16 @@ class MainActivity : ComponentActivity() {
               app.settingsRepository,
             )
         )
+      val audioVm: AudioStudioViewModel =
+        viewModel(
+          factory =
+            AudioStudioViewModel.Factory(
+              app,
+              app.database.mediaAndSystemDao(),
+              app.mediaRepository,
+              app.settingsRepository,
+            )
+        )
 
       val studioState by studioVm.uiState.collectAsStateWithLifecycle()
       val inspectorState by inspectorVm.uiState.collectAsStateWithLifecycle()
@@ -174,6 +186,7 @@ class MainActivity : ComponentActivity() {
           connectivityVm = connectivityVm,
           downloadsVm = downloadsVm,
           editorVm = editorVm,
+          audioVm = audioVm,
           studioState = studioState,
           inspectorState = inspectorState,
           connectivityState = connectivityState,
@@ -222,6 +235,7 @@ private fun VidehatakAppShell(
   connectivityVm: ConnectivityAndTasksViewModel,
   downloadsVm: DownloadsViewModel,
   editorVm: VideoEditorViewModel,
+  audioVm: AudioStudioViewModel,
   studioState: com.example.ui.viewmodel.StudioUiState,
   inspectorState: com.example.ui.viewmodel.MediaInspectorUiState,
   connectivityState: com.example.ui.viewmodel.ConnectivityAndTasksUiState,
@@ -380,7 +394,8 @@ private fun VidehatakAppShell(
   val isPlayerFullscreen = currentDestination?.hasRoute<AppRoute.ProPlayer>() == true
   val isBrowserFullscreen = currentDestination?.hasRoute<AppRoute.MediaSnifferBrowser>() == true
   val isEditorFullscreen = currentDestination?.hasRoute<AppRoute.VideoEditor>() == true
-  val hideChrome = isPlayerFullscreen || isBrowserFullscreen || isEditorFullscreen
+  val isAudioStudioFullscreen = currentDestination?.hasRoute<AppRoute.AudioStudio>() == true
+  val hideChrome = isPlayerFullscreen || isBrowserFullscreen || isEditorFullscreen || isAudioStudioFullscreen
 
   val navigateTop: (AppRoute) -> Unit = { route ->
     navController.navigate(route) {
@@ -486,6 +501,9 @@ private fun VidehatakAppShell(
               onOpenSmartBrowser = { navController.navigate(AppRoute.MediaSnifferBrowser()) },
               onOpenVideoEditor = {
                 navController.navigate(AppRoute.VideoEditor(projectId = 0L, initialTitle = "مشروع مونتاج جديد"))
+              },
+              onOpenAudioStudio = {
+                navController.navigate(AppRoute.AudioStudio)
               },
               onOpenProjectInEditor = { proj ->
                 navController.navigate(AppRoute.VideoEditor(projectId = proj.id, initialTitle = proj.title))
@@ -711,6 +729,23 @@ private fun VidehatakAppShell(
               initialTitle = args.initialTitle.takeIf { it.isNotBlank() },
               onPlayExportedVideo = { uri, title ->
                 navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+              },
+              onOpenAudioStudio = {
+                navController.navigate(AppRoute.AudioStudio)
+              },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<AppRoute.AudioStudio> {
+            AudioStudioScreen(
+              viewModel = audioVm,
+              onPlayVideo = { uri, title ->
+                navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+              },
+              onSendAudioToEditor = { uri, title ->
+                editorVm.addExternalAudioToDraft(uri, title)
+                navController.navigate(AppRoute.VideoEditor(projectId = 0L, initialTitle = "مشروع صوتي"))
               },
               onBack = { navController.popBackStack() },
             )

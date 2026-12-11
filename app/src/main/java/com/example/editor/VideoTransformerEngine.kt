@@ -42,6 +42,8 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.example.editor.gl.LutEffectFactory
+import com.example.editor.gl.TextMatteGlEffect
+import com.example.editor.gl.VidehatakDynamicOverlay
 import com.example.editor.gl.VidehatakMasterGlEffect
 import java.io.File
 import java.nio.ByteBuffer
@@ -68,6 +70,7 @@ object VideoTransformerEngine {
     project: TimelineProjectState,
     clip: TimelineClip,
     targetHeightOverride: Int? = null,
+    context: Context? = null,
   ): List<Effect> {
     val effects = mutableListOf<Effect>()
     val attr = clip.attributes
@@ -179,6 +182,19 @@ object VideoTransformerEngine {
       effects += lutEffect
     }
 
+    // Phase 6: Video-Inside-Text Matte Shader Mask (dual-texture GLSL)
+    val activeMatte = attr.textMatteLayer ?: project.textLayers.firstOrNull { it.useVideoMatte }
+    if (activeMatte != null && activeMatte.useVideoMatte && activeMatte.text.isNotBlank()) {
+      effects += TextMatteGlEffect(activeMatte)
+    }
+
+    // Phase 6: Composite BitmapOverlay (Arabic styled text, templates, paths, QR, timecode, watermark, chapters bar, SRT, tracking tags)
+    if (context != null && clip.trackType == TrackType.MAIN_VIDEO) {
+      VidehatakDynamicOverlay.buildOverlayEffectIfNeeded(context, project, clip)?.let { overlayFx ->
+        effects += overlayFx
+      }
+    }
+
     val effectiveFps =
       if (attr.frameBlendingSlowMo && attr.speed < 0.9f) maxOf(project.targetFps, 60)
       else project.targetFps
@@ -189,7 +205,13 @@ object VideoTransformerEngine {
 
     if (targetHeightOverride == null && project.aspectRatio != AspectRatioPreset.FREE) {
       val ratio = project.aspectRatio.widthRatio / project.aspectRatio.heightRatio.coerceAtLeast(0.1f)
-      effects += Presentation.createForAspectRatio(ratio, Presentation.LAYOUT_SCALE_TO_FIT)
+      val layoutMode =
+        if (project.aspectRatio == AspectRatioPreset.RATIO_9_16 && attr.autoReframe.enabled) {
+          Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+        } else {
+          Presentation.LAYOUT_SCALE_TO_FIT
+        }
+      effects += Presentation.createForAspectRatio(ratio, layoutMode)
     }
 
     val maxSourceHeight = project.clips.maxOfOrNull { it.sourceHeight } ?: 1080
@@ -205,12 +227,13 @@ object VideoTransformerEngine {
   }
 
   /**
-   * Builds lightweight real-time GPU effects for ExoPlayer live preview (including Before/After split & Zebra).
+   * Builds lightweight real-time GPU effects for ExoPlayer live preview (including Before/After split, Zebra & Phase 6 overlays).
    */
   fun buildLivePreviewEffects(
     project: TimelineProjectState,
     clip: TimelineClip?,
     splitCompareX: Float,
+    context: Context? = null,
   ): List<Effect> {
     if (clip == null) return emptyList()
     val list = mutableListOf<Effect>()
@@ -232,6 +255,20 @@ object VideoTransformerEngine {
       list += gl
     }
     LutEffectFactory.createSingleColorLut(attr.colorGrading)?.let { list += it }
+
+    val activeMatte = attr.textMatteLayer ?: project.textLayers.firstOrNull { it.useVideoMatte }
+    if (activeMatte != null && activeMatte.useVideoMatte && activeMatte.text.isNotBlank()) {
+      list += TextMatteGlEffect(activeMatte)
+    }
+
+    if (context != null) {
+      VidehatakDynamicOverlay.buildOverlayEffectIfNeeded(context, project, clip)?.let { overlayFx ->
+        list += overlayFx
+      }
+    }
+    if (project.aspectRatio == AspectRatioPreset.RATIO_9_16 && attr.autoReframe.enabled) {
+      list += Presentation.createForAspectRatio(9f / 16f, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
+    }
     return list
   }
 
@@ -353,12 +390,12 @@ object VideoTransformerEngine {
     onProgress(35, "بناء مسارات Media3 Transformer...")
     val sequences = mutableListOf<EditedMediaItemSequence>()
 
-    val mainEditedItems = preparedClips.map { clip -> buildEditedMediaItem(project, clip) }
+    val mainEditedItems = preparedClips.map { clip -> buildEditedMediaItem(context, project, clip) }
     sequences += EditedMediaItemSequence(mainEditedItems)
 
     val overlayClips = project.clips.filter { it.trackType == TrackType.OVERLAY_VIDEO }.sortedBy { it.timelineStartMs }
     if (overlayClips.isNotEmpty()) {
-      val overlayItems = overlayClips.map { clip -> buildEditedMediaItem(project, clip) }
+      val overlayItems = overlayClips.map { clip -> buildEditedMediaItem(context, project, clip) }
       sequences += EditedMediaItemSequence(overlayItems)
     }
 
@@ -444,7 +481,7 @@ object VideoTransformerEngine {
     }
   }
 
-  private fun buildEditedMediaItem(project: TimelineProjectState, clip: TimelineClip): EditedMediaItem {
+  private fun buildEditedMediaItem(context: Context, project: TimelineProjectState, clip: TimelineClip): EditedMediaItem {
     val itemBuilder = MediaItem.Builder().setUri(clip.activePlaybackUri.toUri())
     if (!clip.isFreezeFrame) {
       val clipConfig =
@@ -456,7 +493,7 @@ object VideoTransformerEngine {
     }
 
     val audioProcessors = mutableListOf<AudioProcessor>()
-    val videoEffects = buildVideoEffectsList(project, clip).toMutableList()
+    val videoEffects = buildVideoEffectsList(project, clip, context = context).toMutableList()
     val attr = clip.attributes
 
     if (!clip.isFreezeFrame) {

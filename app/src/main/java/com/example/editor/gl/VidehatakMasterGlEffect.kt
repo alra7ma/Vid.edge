@@ -19,9 +19,12 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import androidx.media3.effect.SingleColorLut
+import com.example.editor.AnimatedGeometryMath
+import com.example.editor.AspectRatioPreset
 import com.example.editor.ColorGradingConfig
 import com.example.editor.ColorLabEngine
 import com.example.editor.KeyframeEvaluator
+import com.example.editor.ObjectAttachMode
 import com.example.editor.ProceduralBgType
 import com.example.editor.ShapeMaskType
 import com.example.editor.TimelineClip
@@ -56,6 +59,11 @@ class VidehatakMasterGlEffect(
         a.colorGrading.highlightsTint.isNeutral &&
         !a.colorGrading.colorSplash.enabled &&
         !a.colorGrading.duotone.enabled
+    val hasPhase6ShaderFx =
+      a.autoReframe.enabled ||
+        (a.autoFaceBlurEnabled && a.trackedFaces.any { !it.excludedFromBlur }) ||
+        a.trackedObjects.any { it.attachMode == ObjectAttachMode.BLUR } ||
+        a.manualBlurRegions.isNotEmpty()
     return gradingDefault &&
       a.shaderType.shaderId == 0 &&
       a.proceduralBg == ProceduralBgType.NONE &&
@@ -64,6 +72,7 @@ class VidehatakMasterGlEffect(
       a.shapeMask.type == ShapeMaskType.NONE &&
       a.transitionIn.type == TransitionType.NONE &&
       a.transformKeyframes.isEmpty() &&
+      !hasPhase6ShaderFx &&
       !project.broadcastZebraWarning &&
       splitCompareX < 0f
   }
@@ -214,6 +223,38 @@ private class MasterGlShaderProgram(
       prog.setFloatUniform("uTransitionProgress", transProgress)
 
       prog.setIntUniform("uShowZebra", if (project.broadcastZebraWarning) 1 else 0)
+
+      // Phase 6: Smart Face-Centered Auto Reframe (9:16 crop pan across 16:9 frame)
+      val clipLocalMs = (presentationTimeUs.coerceAtLeast(0L) / 1000L)
+      val timelineMs = clip.timelineStartMs + clipLocalMs
+      val useReframe = a.autoReframe.enabled && project.aspectRatio == AspectRatioPreset.RATIO_9_16
+      prog.setIntUniform("uUseReframe", if (useReframe) 1 else 0)
+      if (useReframe) {
+        val centerX = AnimatedGeometryMath.interpolateReframeCenterX(a.autoReframe, clipLocalMs)
+        val srcAspect = (clip.sourceWidth.coerceAtLeast(1).toFloat() / clip.sourceHeight.coerceAtLeast(1).toFloat())
+        val targetAspect = 9f / 16f
+        val spanX = (targetAspect / srcAspect.coerceAtLeast(targetAspect)).coerceIn(0.28f, 0.92f)
+        prog.setFloatUniform("uReframeCenterX", centerX)
+        prog.setFloatUniform("uReframeSpanX", spanX)
+      } else {
+        prog.setFloatUniform("uReframeCenterX", 0.5f)
+        prog.setFloatUniform("uReframeSpanX", 1.0f)
+      }
+
+      // Phase 6: Privacy Blur Boxes (GL Y-axis is bottom-up -> 1.0 - screenCenterY)
+      val activeBoxes = AnimatedGeometryMath.collectActiveBlurBoxes(clip, clipLocalMs, timelineMs)
+      val count = activeBoxes.size.coerceAtMost(4)
+      prog.setIntUniform("uBlurCount", count)
+      prog.setFloatUniform("uBlurIntensity", a.faceBlurIntensity.coerceIn(0.15f, 1.0f))
+      val flatBoxes = FloatArray(16)
+      for (i in 0 until count) {
+        val box = activeBoxes[i]
+        flatBoxes[i * 4 + 0] = box.centerX.coerceIn(0f, 1f)
+        flatBoxes[i * 4 + 1] = (1f - box.centerY).coerceIn(0f, 1f)
+        flatBoxes[i * 4 + 2] = (box.widthNorm * 0.5f).coerceIn(0.02f, 0.45f)
+        flatBoxes[i * 4 + 3] = (box.heightNorm * 0.5f).coerceIn(0.02f, 0.45f)
+      }
+      prog.setFloatsUniformIfPresent("uBlurBoxes", flatBoxes)
 
       prog.bindAttributesAndUniforms()
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)

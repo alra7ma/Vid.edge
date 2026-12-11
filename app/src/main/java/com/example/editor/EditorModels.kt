@@ -114,6 +114,14 @@ data class ClipAttributes(
   val shaderType: GlslShaderType = GlslShaderType.NONE,
   val shaderIntensity: Float = 0.72f,
   val proceduralBg: ProceduralBgType = ProceduralBgType.NONE,
+  // Phase 6 extensions (Vision, Auto Reframe, Privacy Blur, Video Matte)
+  val autoFaceBlurEnabled: Boolean = false,
+  val faceBlurIntensity: Float = 0.85f,
+  val trackedFaces: List<TrackedFaceCluster> = emptyList(),
+  val trackedObjects: List<TrackedObjectPath> = emptyList(),
+  val autoReframe: AutoReframeConfig = AutoReframeConfig(),
+  val manualBlurRegions: List<ManualBlurRegion> = emptyList(),
+  val textMatteLayer: TextLayerConfig? = null,
 )
 
 @Serializable
@@ -200,6 +208,17 @@ data class TimelineProjectState(
   val beatGrid: BeatGridConfig = BeatGridConfig(),
   val clips: List<TimelineClip> = emptyList(),
   val compoundGroups: List<CompoundGroup> = emptyList(),
+  // Phase 6 project-wide layers, overlays, chapters & SRT subtitles
+  val textLayers: List<TextLayerConfig> = emptyList(),
+  val motionTemplates: List<MotionTemplateLayer> = emptyList(),
+  val pathDrawings: List<PathDrawLayer> = emptyList(),
+  val chapters: List<VideoChapter> = emptyList(),
+  val chapterProgressBar: ChapterProgressBarConfig = ChapterProgressBarConfig(),
+  val qrOverlay: QrOverlayConfig = QrOverlayConfig(),
+  val timecodeStamp: TimecodeStampConfig = TimecodeStampConfig(),
+  val watermark: WatermarkConfig = WatermarkConfig(),
+  val subtitles: List<EditorSubtitleCue> = emptyList(),
+  val subtitleStyle: SubtitleBurnInConfig = SubtitleBurnInConfig(),
 )
 
 @Serializable

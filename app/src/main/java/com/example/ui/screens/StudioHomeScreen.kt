@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MovieCreation
@@ -98,6 +99,7 @@ fun StudioHomeScreen(
   onOpenDownloadsCenter: () -> Unit = {},
   onOpenSmartBrowser: () -> Unit = {},
   onOpenVideoEditor: () -> Unit = {},
+  onOpenAudioStudio: () -> Unit = {},
   onOpenProjectInEditor: (ProjectEntity) -> Unit = {},
   onCreateProject: (title: String, res: String, ratio: String) -> Unit,
   onDeleteProject: (Long) -> Unit,
@@ -316,13 +318,27 @@ fun StudioHomeScreen(
               onClick = onOpenVideoEditor,
             )
             QuickStudioActionTile(
+              title = "استوديو الصوت والإنتاج",
+              subtitle = "32-FFT · LUFS · TTS · Audiogram",
+              icon = Icons.Default.GraphicEq,
+              accent = MaterialTheme.colorScheme.tertiary,
+              modifier = Modifier.weight(1f).testTag("tile_audio_studio"),
+              onClick = onOpenAudioStudio,
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            QuickStudioActionTile(
               title = "مشروع مونتاج جديد",
               subtitle = "قوالب شخصية وحزم .zip",
               icon = Icons.Default.Add,
-              accent = MaterialTheme.colorScheme.tertiary,
+              accent = MaterialTheme.colorScheme.secondary,
               modifier = Modifier.weight(1f).testTag("tile_new_editor_project"),
               onClick = { showCreateDialog = true },
             )
+            Spacer(modifier = Modifier.weight(1f))
           }
         }
       }
@@ -471,7 +487,7 @@ private fun StudioHeroBanner(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
-            text = "PHASE 5/14 · COLOR LAB & SHADERS",
+            text = "PHASE 7/14 · AUDIO ENGINEERING & STUDIO",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
           )

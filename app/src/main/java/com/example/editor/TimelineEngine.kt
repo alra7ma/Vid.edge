@@ -519,6 +519,16 @@ object TimelineEngine {
     if (main.isEmpty()) return false
     if (state.clips.any { it.trackType != TrackType.MAIN_VIDEO }) return false
     if (state.aspectRatio != AspectRatioPreset.FREE) return false
+    val hasProjectOverlays =
+      state.textLayers.isNotEmpty() ||
+        state.motionTemplates.isNotEmpty() ||
+        state.pathDrawings.isNotEmpty() ||
+        (state.chapterProgressBar.enabled && state.chapters.isNotEmpty()) ||
+        state.qrOverlay.enabled ||
+        state.timecodeStamp.enabled ||
+        state.watermark.enabled ||
+        (state.subtitleStyle.burnInEnabled && state.subtitles.isNotEmpty())
+    if (hasProjectOverlays) return false
     return main.all { clip ->
       !clip.isFreezeFrame &&
         !clip.isProceduralGenerator &&
@@ -540,7 +550,12 @@ object TimelineEngine {
         clip.attributes.shapeMask.type == ShapeMaskType.NONE &&
         clip.attributes.colorGrading.isDefault &&
         clip.attributes.shaderType == GlslShaderType.NONE &&
-        clip.attributes.proceduralBg == ProceduralBgType.NONE
+        clip.attributes.proceduralBg == ProceduralBgType.NONE &&
+        !clip.attributes.autoFaceBlurEnabled &&
+        clip.attributes.trackedObjects.isEmpty() &&
+        !clip.attributes.autoReframe.enabled &&
+        clip.attributes.manualBlurRegions.isEmpty() &&
+        clip.attributes.textMatteLayer == null
     }
   }
 
@@ -576,14 +591,26 @@ object TimelineEngine {
           !it.attributes.perspectiveWarp.isIdentity ||
           it.attributes.shapeMask.type != ShapeMaskType.NONE ||
           it.attributes.proceduralBg != ProceduralBgType.NONE ||
-          it.attributes.transformKeyframes.isNotEmpty()
+          it.attributes.transformKeyframes.isNotEmpty() ||
+          it.attributes.autoFaceBlurEnabled ||
+          it.attributes.autoReframe.enabled ||
+          it.attributes.manualBlurRegions.isNotEmpty() ||
+          it.attributes.textMatteLayer != null
       }
+    val hasDynamicOverlays =
+      state.textLayers.isNotEmpty() ||
+        state.motionTemplates.isNotEmpty() ||
+        state.pathDrawings.isNotEmpty() ||
+        state.qrOverlay.enabled ||
+        state.timecodeStamp.enabled ||
+        state.watermark.enabled ||
+        (state.subtitleStyle.burnInEnabled && state.subtitles.isNotEmpty())
     val renderSpeedRatio =
       when {
         lossless -> 0.12
         hasHeavyEffects -> 1.85
-        hasGpuShaders && effectiveHeight >= 2160 -> 1.55
-        hasGpuShaders -> 0.78
+        (hasGpuShaders || hasDynamicOverlays) && effectiveHeight >= 2160 -> 1.60
+        hasGpuShaders || hasDynamicOverlays -> 0.82
         effectiveHeight >= 2160 -> 1.35
         else -> 0.55
       }
@@ -592,6 +619,7 @@ object TimelineEngine {
       when {
         lossless -> "قص سريع بدون إعادة ترميز (MediaMuxer)"
         hasHeavyEffects -> "تصدير Media3 + معالجة عكس/تثبيت EIS"
+        hasDynamicOverlays -> "تصدير GPU Shaders + الطبقات والنصوص والترجمة (${effectiveHeight}p)"
         hasGpuShaders -> "تصدير GPU Shaders + ألوان 3D LUT عتادي (${effectiveHeight}p)"
         state.exportOriginal4K && effectiveHeight >= 2160 -> "تصدير أصلي 4K UHD (${state.targetFps}fps)"
         else -> "ترميز Media3 عتادي ${effectiveHeight}p (${state.targetFps}fps)"

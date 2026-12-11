@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -71,6 +72,13 @@ import com.example.editor.TimelineClip
 import com.example.editor.TimelineEngine
 import com.example.editor.TimelineProjectState
 import com.example.editor.TrackType
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import com.example.editor.NormalizedPoint
 import com.example.ui.components.LtrTechnicalText
 import com.example.ui.components.TechnicalBadge
 import kotlin.math.roundToInt
@@ -84,12 +92,15 @@ fun EditorPreviewViewport(
   isPlaying: Boolean,
   isProxyActive: Boolean,
   eyedropperMode: Boolean = false,
+  drawingMode: Boolean = false,
+  activeDrawingColorArgb: Long = 0xFFE5B95CL,
   splitCompareEnabled: Boolean = false,
   splitCompareX: Float = 0.5f,
   onTogglePlay: () -> Unit,
   onSeekRelativeMs: (Long) -> Unit,
   onAddClipClick: () -> Unit,
   onEyedropperPick: (Float, Float) -> Unit = { _, _ -> },
+  onCommitDrawnPath: (List<NormalizedPoint>) -> Unit = {},
   onSplitCompareXChange: (Float) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -231,6 +242,64 @@ fun EditorPreviewViewport(
                 text = "قطّارة WB: اضغط على نقطة بيضاء/رمادية",
                 containerColor = Color(0xDD090D16),
                 contentColor = Color(0xFF38BDF8),
+              )
+            }
+          }
+
+          if (drawingMode) {
+            val activePoints = remember { mutableStateListOf<NormalizedPoint>() }
+            Box(
+              modifier =
+                Modifier.fillMaxSize()
+                  .background(Color(0x18000000))
+                  .testTag("editor_drawing_overlay"),
+            ) {
+              Canvas(
+                modifier =
+                  Modifier.fillMaxSize().pointerInput(drawingMode) {
+                    detectDragGestures(
+                      onDragStart = { offset ->
+                        activePoints.clear()
+                        activePoints += NormalizedPoint(
+                          (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
+                          (offset.y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
+                        )
+                      },
+                      onDrag = { change, _ ->
+                        change.consume()
+                        activePoints += NormalizedPoint(
+                          (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
+                          (change.position.y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
+                        )
+                      },
+                      onDragEnd = {
+                        if (activePoints.size >= 2) {
+                          onCommitDrawnPath(activePoints.toList())
+                        }
+                        activePoints.clear()
+                      },
+                    )
+                  }
+              ) {
+                if (activePoints.size >= 2) {
+                  val path = Path().apply {
+                    moveTo(activePoints.first().x * size.width, activePoints.first().y * size.height)
+                    for (i in 1 until activePoints.size) {
+                      lineTo(activePoints[i].x * size.width, activePoints[i].y * size.height)
+                    }
+                  }
+                  drawPath(
+                    path = path,
+                    color = Color(activeDrawingColorArgb),
+                    style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                  )
+                }
+              }
+              TechnicalBadge(
+                text = "وضع الرسم الحر: اسحب بإصبعك فوق الفيديو",
+                containerColor = Color(0xDD090D16),
+                contentColor = Color(0xFFE5B95C),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
               )
             }
           }
