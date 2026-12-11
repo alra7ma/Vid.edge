@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">فيديوهاتك</string>
+    <string name="shortcut_studio_short">الاستوديو</string>
+    <string name="shortcut_studio_long">فتح استوديو فيديوهاتك</string>
+    <string name="shortcut_gallery_short">المعرض الذكي</string>
+    <string name="shortcut_gallery_long">تصفح معرض الوسائط الذكي</string>
+    <string name="shortcut_duplicates_short">مكتشف التكرار</string>
+    <string name="shortcut_duplicates_long">فحص التكرار والملفات الضخمة</string>
+    <string name="shortcut_codecs_short">فاحص العتاد</string>
+    <string name="shortcut_codecs_long">فاحص قدرات الترميز والعتاد</string>
+    <string name="shortcut_downloads_short">التنزيلات</string>
+    <string name="shortcut_downloads_long">منظومة التحميل الفائقة</string>
+</resources>

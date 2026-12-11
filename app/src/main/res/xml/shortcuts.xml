@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_studio"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_studio_short"
+        android:shortcutLongLabel="@string/shortcut_studio_long">
+        <intent
+            android:action="com.aistudio.videhatak.ACTION_STUDIO"
+            android:targetPackage="com.aistudio.videhatak.kxmpzq"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_gallery"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_gallery_short"
+        android:shortcutLongLabel="@string/shortcut_gallery_long">
+        <intent
+            android:action="com.aistudio.videhatak.ACTION_GALLERY"
+            android:targetPackage="com.aistudio.videhatak.kxmpzq"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_duplicates"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_duplicates_short"
+        android:shortcutLongLabel="@string/shortcut_duplicates_long">
+        <intent
+            android:action="com.aistudio.videhatak.ACTION_DUPLICATES"
+            android:targetPackage="com.aistudio.videhatak.kxmpzq"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_downloads"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_downloads_short"
+        android:shortcutLongLabel="@string/shortcut_downloads_long">
+        <intent
+            android:action="com.aistudio.videhatak.ACTION_DOWNLOADS"
+            android:targetPackage="com.aistudio.videhatak.kxmpzq"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_codecs"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_codecs_short"
+        android:shortcutLongLabel="@string/shortcut_codecs_long">
+        <intent
+            android:action="com.aistudio.videhatak.ACTION_CODECS"
+            android:targetPackage="com.aistudio.videhatak.kxmpzq"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>

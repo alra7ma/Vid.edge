@@ -1,0 +1,69 @@
+package com.example.ui.navigation
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+sealed interface AppRoute {
+  @Serializable data object StudioHome : AppRoute
+
+  @Serializable data object SmartGallery : AppRoute
+
+  @Serializable data class InspectorHub(val initialTab: Int = 0) : AppRoute
+
+  @Serializable data object CodecInspector : AppRoute
+
+  @Serializable data object SettingsPermissions : AppRoute
+
+  @Serializable data class ProPlayer(val uriString: String, val title: String) : AppRoute
+
+  @Serializable data object WifiPortal : AppRoute
+
+  @Serializable data object DlnaCaster : AppRoute
+
+  @Serializable data class TaskCenter(val initialTab: Int = 0) : AppRoute
+
+  @Serializable data object DownloadsCenter : AppRoute
+
+  @Serializable data class MediaSnifferBrowser(val initialUrl: String = "") : AppRoute
+
+  @Serializable data class VideoEditor(val projectId: Long = 0L, val initialTitle: String = "", val seedMediaUri: String = "") : AppRoute
+
+  @Serializable
+  data class RoadmapModulePreview(
+    val phaseNumber: Int,
+    val title: String,
+    val description: String,
+  ) : AppRoute
+}
+
+data class RoadmapPhaseInfo(
+  val phaseNumber: Int,
+  val title: String,
+  val description: String,
+  val isCompleted: Boolean = false,
+)
+
+object VidehatakRoadmap {
+  val phases: List<RoadmapPhaseInfo> =
+    listOf(
+      RoadmapPhaseInfo(1, "الأساس والمعرض الذكي والفحص", "الهوية، Room، المعرض الذكي، التكرار البصري، فاحص العتاد، CI/CD", isCompleted = true),
+      RoadmapPhaseInfo(2, "المشغل الاحترافي وبوابة Wi-Fi والبث DLNA والأتمتة", "Media3 ExoPlayer، PiP، الترجمة التفاعلية، خادم Wi-Fi + QR، بث DLNA، ومركز المهام والوصفات", isCompleted = true),
+      RoadmapPhaseInfo(3, "منظومة التحميل الفائقة", "youtubedl-android، OkHttp + Byte-Range + DoH، دمج DASH وHLS AES-128، المتصفح القانص، الفصول والترجمات، القوائم", isCompleted = true),
+      RoadmapPhaseInfo(4, "نواة المحرر متعدد المسارات", "Media3 Transformer، الخط الزمني بالتكبير والـ Ripple، الإيقاع المغناطيسي، البروكسي 4K، Compound Clips، EIS، والقص السريع", isCompleted = true),
+      RoadmapPhaseInfo(
+        5,
+        "مختبر الألوان ومؤثرات OpenGL Shaders والخلفيات",
+        "Keyframes بـ Easing، إزالة الكروما + Spill، المنظور 4 زوايا، الأقنعة، Reinhard Color Match، قطّارة WB، .cube 3D LUTs، Video Scopes، Zebra، 23 Shaders، وعد 3-2-1",
+        isCompleted = true,
+      ),
+      RoadmapPhaseInfo(6, "الإشارات المرجعية والملاحظات", "تثبيت لحظات الفيديو مع ملاحظات زمنية ووسوم ملونة"),
+      RoadmapPhaseInfo(7, "الخزنة الخاصة المشفرة", "حماية المقاطع الحساسة بقفل البصمة وتشفير محلي آمن"),
+      RoadmapPhaseInfo(8, "القوالب الشخصية والمحرر المتقدم", "حفظ قوالب التصدير الشخصية وتحرير المشاهد المتعددة"),
+      RoadmapPhaseInfo(9, "معالج الصوت الاحترافي", "استخراج MP3/AAC، تحسين وضوح الصوت، وعزل الضوضاء"),
+      RoadmapPhaseInfo(10, "محول الصور المتحركة والملصقات", "تحويل لقطات الفيديو إلى GIF/WebP عالية الجودة"),
+      RoadmapPhaseInfo(11, "العلامة المائية والهوية", "إضافة شعارات ونصوص عربية مخصصة بمواضع ذكية"),
+      RoadmapPhaseInfo(12, "الترجمة والنصوص التلقائية", "توليد ومزامنة ملفات SRT/VTT وتحرير التوقيت"),
+      RoadmapPhaseInfo(13, "النسخ الاحتياطي والمشاركة", "حزم مشاركة ذكية، روابط سريعة وتصدير الإحصائيات"),
+      RoadmapPhaseInfo(14, "الصقل النهائي والأداء", "تحسين استهلاك البطارية، الاختبارات الشاملة وإصدار الإنتاج"),
+    )
+}
