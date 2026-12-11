@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MovieCreation
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -100,6 +102,7 @@ fun StudioHomeScreen(
   onOpenSmartBrowser: () -> Unit = {},
   onOpenVideoEditor: () -> Unit = {},
   onOpenAudioStudio: () -> Unit = {},
+  onOpenAutomationStudio: (Int) -> Unit = {},
   onOpenProjectInEditor: (ProjectEntity) -> Unit = {},
   onCreateProject: (title: String, res: String, ratio: String) -> Unit,
   onDeleteProject: (Long) -> Unit,
@@ -331,10 +334,31 @@ fun StudioHomeScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             QuickStudioActionTile(
+              title = "صناعة المحتوى الآلية",
+              subtitle = "Slideshow · ملخص · تايم لابس · TTS",
+              icon = Icons.Default.PhotoLibrary,
+              accent = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.weight(1f).testTag("tile_auto_content"),
+              onClick = { onOpenAutomationStudio(0) },
+            )
+            QuickStudioActionTile(
+              title = "الضغط والتغليف السريع",
+              subtitle = "H.265 · تقسيم · 16:9+9:16 · FastStart",
+              icon = Icons.Default.Compress,
+              accent = MaterialTheme.colorScheme.secondary,
+              modifier = Modifier.weight(1f).testTag("tile_smart_compressor"),
+              onClick = { onOpenAutomationStudio(4) },
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            QuickStudioActionTile(
               title = "مشروع مونتاج جديد",
               subtitle = "قوالب شخصية وحزم .zip",
               icon = Icons.Default.Add,
-              accent = MaterialTheme.colorScheme.secondary,
+              accent = MaterialTheme.colorScheme.tertiary,
               modifier = Modifier.weight(1f).testTag("tile_new_editor_project"),
               onClick = { showCreateDialog = true },
             )
@@ -487,7 +511,7 @@ private fun StudioHeroBanner(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
-            text = "PHASE 7/14 · AUDIO ENGINEERING & STUDIO",
+            text = "PHASE 8/14 · AUTO CONTENT & SMART COMPRESSOR",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
           )

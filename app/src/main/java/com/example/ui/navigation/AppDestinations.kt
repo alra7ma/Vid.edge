@@ -30,6 +30,8 @@ sealed interface AppRoute {
 
   @Serializable data object AudioStudio : AppRoute
 
+  @Serializable data class AutomationStudio(val initialTab: Int = 0) : AppRoute
+
   @Serializable
   data class RoadmapModulePreview(
     val phaseNumber: Int,
@@ -70,7 +72,12 @@ object VidehatakRoadmap {
         "استخراج/تحويل MP3/M4A/WAV/OGG/FLAC + ID3 + نغمة رنين 30s، محلل 32-Band FFT، تداخل 200ms، حذف الصمت، عزل الضوضاء والطنين 50/60Hz، De-Esser/De-Click، Mid-Side كاريوكي، WSOLA والـ Pitch، K-Weighted LUFS (-14/-12/-16)، Auto-Ducking، 8D، مسجل الاستوديو والتعليق المتزامن، TTS، SFX، وAudiogram Pro MP4",
         isCompleted = true,
       ),
-      RoadmapPhaseInfo(8, "القوالب الشخصية والمحرر المتقدم", "حفظ قوالب التصدير الشخصية وتحرير المشاهد المتعددة"),
+      RoadmapPhaseInfo(
+        8,
+        "صناعة المحتوى الآلية، الضغط الذكي، والتغليف السريع",
+        "Slideshow + Beat Sync، شبكة الصور المتحركة، ملخص المجلد التلقائي، CameraX Time-Lapse وStop-Motion مع Onion Skin، النص لفيديو ريلز + TTS، البرومو والعدادات، ضاغط H.264/HEVC بـ 10/25/100MB وحجم مخصص، تصدير 16:9+9:16+1:1، ختم Intro/Outro، مقسم متعدد الأوضاع، وأدوات Lossless (MP4/MKV/MOV، صوت، تدوير، Fast-Start moov) + WorkManager",
+        isCompleted = true,
+      ),
       RoadmapPhaseInfo(9, "معالج الصوت الاحترافي", "استخراج MP3/AAC، تحسين وضوح الصوت، وعزل الضوضاء"),
       RoadmapPhaseInfo(10, "محول الصور المتحركة والملصقات", "تحويل لقطات الفيديو إلى GIF/WebP عالية الجودة"),
       RoadmapPhaseInfo(11, "العلامة المائية والهوية", "إضافة شعارات ونصوص عربية مخصصة بمواضع ذكية"),

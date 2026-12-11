@@ -109,6 +109,7 @@ fun VideoEditorScreen(
   viewModel: VideoEditorViewModel,
   projectId: Long,
   initialTitle: String?,
+  seedMediaUri: String? = null,
   onPlayExportedVideo: (String, String) -> Unit,
   onOpenAudioStudio: () -> Unit = {},
   onBack: () -> Unit,
@@ -123,8 +124,8 @@ fun VideoEditorScreen(
   var showCompoundDialog by remember { mutableStateOf(false) }
   var showPasteAllDialog by remember { mutableStateOf(false) }
 
-  LaunchedEffect(projectId, initialTitle) {
-    viewModel.openOrCreateProject(projectId, initialTitle)
+  LaunchedEffect(projectId, initialTitle, seedMediaUri) {
+    viewModel.openOrCreateProject(projectId, initialTitle, seedMediaUri)
   }
 
   val videoPicker =

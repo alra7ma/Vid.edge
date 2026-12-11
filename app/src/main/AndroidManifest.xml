@@ -19,6 +19,10 @@
     <!-- Audio Dictation for Arabic SpeechRecognizer Subtitle Editor -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- CameraX Time-Lapse & Stop-Motion Studio -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <application
         android:name=".VidehatakApplication"
         android:allowBackup="true"

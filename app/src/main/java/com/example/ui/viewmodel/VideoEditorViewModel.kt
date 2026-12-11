@@ -234,7 +234,7 @@ class VideoEditorViewModel(
       }
   }
 
-  fun openOrCreateProject(projectId: Long, initialTitle: String?) {
+  fun openOrCreateProject(projectId: Long, initialTitle: String?, seedMediaUri: String? = null) {
     viewModelScope.launch {
       if (projectId > 0L) {
         if (lastOpenedProjectId == projectId && _uiState.value.project.projectId == projectId) return@launch
@@ -271,7 +271,7 @@ class VideoEditorViewModel(
         return@launch
       }
 
-      val fresh =
+      var fresh =
         TimelineProjectState(
           projectId = 0L,
           title = initialTitle?.takeIf { it.isNotBlank() } ?: "مشروع مونتاج جديد",
@@ -279,18 +279,27 @@ class VideoEditorViewModel(
       undoStack.clear()
       redoStack.clear()
       lastOpenedProjectId = 0L
-      _uiState.update {
-        it.copy(
-          project = fresh,
-          selectedClipId = null,
-          compoundSelectionIds = emptySet(),
-          playheadMs = 0L,
-          totalDurationMs = 0L,
-          lastExportResult = null,
-          renderEstimate = TimelineEngine.estimateRender(fresh),
-        )
+      if (!seedMediaUri.isNullOrBlank()) {
+        val clip = extractClipFromUri(seedMediaUri.toUri(), TrackType.MAIN_VIDEO)
+        fresh = TimelineEngine.appendClip(fresh, clip, trackType = TrackType.MAIN_VIDEO, atTimelineMs = null)
+        applyStateInternal(fresh, pushUndo = false, scheduleSave = true, preferredSelectedId = clip.id)
+        refreshMissingThumbnails(fresh)
+        syncPlayerQueue(fresh)
+        postMessage("تم تحميل ${clip.displayName} في خط الزمن")
+      } else {
+        _uiState.update {
+          it.copy(
+            project = fresh,
+            selectedClipId = null,
+            compoundSelectionIds = emptySet(),
+            playheadMs = 0L,
+            totalDurationMs = 0L,
+            lastExportResult = null,
+            renderEstimate = TimelineEngine.estimateRender(fresh),
+          )
+        }
+        syncPlayerQueue(fresh)
       }
-      syncPlayerQueue(fresh)
     }
   }
 
