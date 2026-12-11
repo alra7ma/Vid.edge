@@ -32,33 +32,44 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Ensure consistent debug.keystore (fallback signing)
-        if: ${{ secrets.UPLOAD_KEYSTORE_BASE64 == '' }}
+      - name: Cache fallback debug.keystore when base64 is absent
+        if: hashFiles('debug.keystore.base64') == ''
         uses: actions/cache@v4
-        id: cache-debug-keystore
         with:
           path: debug.keystore
           key: videhatak-consistent-debug-keystore-v1
 
-      - name: Generate consistent debug.keystore on first run if absent
-        if: ${{ secrets.UPLOAD_KEYSTORE_BASE64 == '' && !hashFiles('debug.keystore') }}
+      - name: Ensure consistent debug.keystore exists
         run: |
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Videhatak Studio,O=AIStudio,C=SA"
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Videhatak Studio,O=AIStudio,C=SA"
+            fi
           fi
 
-      - name: Decode release upload keystore from GitHub Secrets
-        if: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
+      - name: Resolve signing configuration
+        id: signing
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.UPLOAD_KEYSTORE_BASE64 }}" | base64 --decode > my-upload-key.jks
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$UPLOAD_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -67,7 +78,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build Signed Release APK (with Upload Keystore)
-        if: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: steps.signing.outputs.mode == 'release'
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -75,11 +86,11 @@ jobs:
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Build Consistently Signed Debug APK (Fallback)
-        if: ${{ secrets.UPLOAD_KEYSTORE_BASE64 == '' }}
+        if: steps.signing.outputs.mode == 'debug'
         run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Upload Release APK Artifact
-        if: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: steps.signing.outputs.mode == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: videhatak-release-v1.0.${{ github.run_number }}
@@ -87,7 +98,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Debug APK Artifact
-        if: ${{ secrets.UPLOAD_KEYSTORE_BASE64 == '' }}
+        if: steps.signing.outputs.mode == 'debug'
         uses: actions/upload-artifact@v4
         with:
           name: videhatak-debug-v1.0.${{ github.run_number }}
