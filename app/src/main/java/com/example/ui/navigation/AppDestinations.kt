@@ -32,6 +32,8 @@ sealed interface AppRoute {
 
   @Serializable data class AutomationStudio(val initialTab: Int = 0) : AppRoute
 
+  @Serializable data class VideoDoctor(val initialTab: Int = 0) : AppRoute
+
   @Serializable
   data class RoadmapModulePreview(
     val phaseNumber: Int,
@@ -78,7 +80,12 @@ object VidehatakRoadmap {
         "Slideshow + Beat Sync، شبكة الصور المتحركة، ملخص المجلد التلقائي، CameraX Time-Lapse وStop-Motion مع Onion Skin، النص لفيديو ريلز + TTS، البرومو والعدادات، ضاغط H.264/HEVC بـ 10/25/100MB وحجم مخصص، تصدير 16:9+9:16+1:1، ختم Intro/Outro، مقسم متعدد الأوضاع، وأدوات Lossless (MP4/MKV/MOV، صوت، تدوير، Fast-Start moov) + WorkManager",
         isCompleted = true,
       ),
-      RoadmapPhaseInfo(9, "معالج الصوت الاحترافي", "استخراج MP3/AAC، تحسين وضوح الصوت، وعزل الضوضاء"),
+      RoadmapPhaseInfo(
+        9,
+        "طبيب الفيديو، الامتثال للمنصات، المصغرات، والـ OCR",
+        "فحص المواصفات والذرات وSHA-256، مدقق شورتس/تيك توك/ريلز/واتساب/تيليجرام + Safe-Zone وإصلاح تلقائي، حزمة النشر، مقارنة PSNR/SSIM وخريطة الفروقات وفيديو قبل/بعد، ضبط تزامن الصوت الحي بالمللي ثانية، مسح البيانات الوصفية، ML Kit OCR، Contact/Sprite + WebVTT، تقارير PDF وHTML5، GIF (Median-Cut + Dither)، ملصقات 512×512 Animated WebP، مصغرات 16:9، الشاشة المقسمة، إطار الهاتف، وخلفية الفيديو الحية",
+        isCompleted = true,
+      ),
       RoadmapPhaseInfo(10, "محول الصور المتحركة والملصقات", "تحويل لقطات الفيديو إلى GIF/WebP عالية الجودة"),
       RoadmapPhaseInfo(11, "العلامة المائية والهوية", "إضافة شعارات ونصوص عربية مخصصة بمواضع ذكية"),
       RoadmapPhaseInfo(12, "الترجمة والنصوص التلقائية", "توليد ومزامنة ملفات SRT/VTT وتحرير التوقيت"),

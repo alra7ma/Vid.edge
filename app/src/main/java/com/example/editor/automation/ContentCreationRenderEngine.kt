@@ -756,7 +756,7 @@ object ContentCreationRenderEngine {
   // INTERNAL SURFACE ENCODING & AUDIO MUXING HELPERS
   // ---------------------------------------------------------------------------
 
-  private fun encodeCanvasFramesToMp4(
+  internal fun encodeCanvasFramesToMp4(
     width: Int,
     height: Int,
     fps: Int,

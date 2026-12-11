@@ -45,6 +45,9 @@ class SettingsDataStore(private val context: Context) {
     val SCHEDULE_ENABLED = booleanPreferencesKey("schedule_download_enabled")
     val SCHEDULE_HOUR = intPreferencesKey("schedule_hour")
     val SCHEDULE_MINUTE = intPreferencesKey("schedule_minute")
+    val LIVE_WALLPAPER_URI = stringPreferencesKey("live_wallpaper_uri")
+    val LIVE_WALLPAPER_MUTED = booleanPreferencesKey("live_wallpaper_muted")
+    val LIVE_WALLPAPER_CROP = booleanPreferencesKey("live_wallpaper_crop")
   }
 
   val settingsFlow: Flow<AppSettings> =
@@ -76,6 +79,9 @@ class SettingsDataStore(private val context: Context) {
         scheduledDownloadEnabled = prefs[Keys.SCHEDULE_ENABLED] ?: false,
         scheduledHour = prefs[Keys.SCHEDULE_HOUR] ?: 2,
         scheduledMinute = prefs[Keys.SCHEDULE_MINUTE] ?: 0,
+        liveWallpaperVideoUri = prefs[Keys.LIVE_WALLPAPER_URI] ?: "",
+        liveWallpaperMuted = prefs[Keys.LIVE_WALLPAPER_MUTED] ?: true,
+        liveWallpaperScaleCrop = prefs[Keys.LIVE_WALLPAPER_CROP] ?: true,
       )
     }
 
@@ -163,6 +169,14 @@ class SettingsDataStore(private val context: Context) {
       it[Keys.SCHEDULE_ENABLED] = scheduleEnabled
       it[Keys.SCHEDULE_HOUR] = scheduleHour.coerceIn(0, 23)
       it[Keys.SCHEDULE_MINUTE] = scheduleMinute.coerceIn(0, 59)
+    }
+  }
+
+  suspend fun setLiveWallpaperConfig(videoUri: String, muted: Boolean, scaleCrop: Boolean) {
+    context.videhatakDataStore.edit {
+      it[Keys.LIVE_WALLPAPER_URI] = videoUri
+      it[Keys.LIVE_WALLPAPER_MUTED] = muted
+      it[Keys.LIVE_WALLPAPER_CROP] = scaleCrop
     }
   }
 }

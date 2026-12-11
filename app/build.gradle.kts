@@ -148,6 +148,7 @@ dependencies {
   implementation(libs.youtubedl.ffmpeg)
   implementation(libs.mlkit.face.detection)
   implementation(libs.mlkit.tracker)
+  implementation(libs.mlkit.text.recognition)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

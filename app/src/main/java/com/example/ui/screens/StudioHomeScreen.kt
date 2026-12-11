@@ -29,9 +29,11 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MovieCreation
@@ -103,6 +105,7 @@ fun StudioHomeScreen(
   onOpenVideoEditor: () -> Unit = {},
   onOpenAudioStudio: () -> Unit = {},
   onOpenAutomationStudio: (Int) -> Unit = {},
+  onOpenVideoDoctor: (Int) -> Unit = {},
   onOpenProjectInEditor: (ProjectEntity) -> Unit = {},
   onCreateProject: (title: String, res: String, ratio: String) -> Unit,
   onDeleteProject: (Long) -> Unit,
@@ -355,6 +358,27 @@ fun StudioHomeScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             QuickStudioActionTile(
+              title = "طبيب الفيديو والامتثال",
+              subtitle = "فحص • المنصات • المصغرات",
+              icon = Icons.Default.HealthAndSafety,
+              accent = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.weight(1f).testTag("tile_video_doctor"),
+              onClick = { onOpenVideoDoctor(0) },
+            )
+            QuickStudioActionTile(
+              title = "الـ OCR والملصقات والخلفية",
+              subtitle = "GIF • WebP • PDF • HTML5",
+              icon = Icons.Default.DocumentScanner,
+              accent = MaterialTheme.colorScheme.secondary,
+              modifier = Modifier.weight(1f).testTag("tile_ocr_stickers"),
+              onClick = { onOpenVideoDoctor(2) },
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            QuickStudioActionTile(
               title = "مشروع مونتاج جديد",
               subtitle = "قوالب شخصية وحزم .zip",
               icon = Icons.Default.Add,
@@ -511,7 +535,7 @@ private fun StudioHeroBanner(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
-            text = "PHASE 8/14 · AUTO CONTENT & SMART COMPRESSOR",
+            text = "PHASE 9/14 · VIDEO DOCTOR, OCR & THUMBNAILS",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
           )

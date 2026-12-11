@@ -10,4 +10,6 @@
     <string name="shortcut_codecs_long">فاحص قدرات الترميز والعتاد</string>
     <string name="shortcut_downloads_short">التنزيلات</string>
     <string name="shortcut_downloads_long">منظومة التحميل الفائقة</string>
+    <string name="live_wallpaper_label">خلفية فيديوهاتك الحية</string>
+    <string name="live_wallpaper_description">تشغيل أي فيديو من اختيارك كخلفية حية سلسة وموفرة للطاقة</string>
 </resources>

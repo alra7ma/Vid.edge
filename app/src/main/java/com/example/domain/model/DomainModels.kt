@@ -32,6 +32,10 @@ data class AppSettings(
   val scheduledDownloadEnabled: Boolean = false,
   val scheduledHour: Int = 2,
   val scheduledMinute: Int = 0,
+  // Phase 9: Video Live Wallpaper Service Preferences
+  val liveWallpaperVideoUri: String = "",
+  val liveWallpaperMuted: Boolean = true,
+  val liveWallpaperScaleCrop: Boolean = true,
 )
 
 enum class ResolutionTier(val labelAr: String) {

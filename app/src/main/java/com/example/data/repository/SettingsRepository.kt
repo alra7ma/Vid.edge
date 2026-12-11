@@ -59,4 +59,7 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
       scheduleHour,
       scheduleMinute,
     )
+
+  suspend fun setLiveWallpaperConfig(videoUri: String, muted: Boolean, scaleCrop: Boolean) =
+    dataStore.setLiveWallpaperConfig(videoUri, muted, scaleCrop)
 }
