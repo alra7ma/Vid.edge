@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,15 +98,20 @@ fun SectionHeader(
       }
     }
     if (actionLabel != null && onActionClick != null) {
-      Text(
-        text = actionLabel,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+      Box(
         modifier =
-          Modifier.clip(RoundedCornerShape(8.dp))
+          Modifier.heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onActionClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-      )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = actionLabel,
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
     }
   }
 }

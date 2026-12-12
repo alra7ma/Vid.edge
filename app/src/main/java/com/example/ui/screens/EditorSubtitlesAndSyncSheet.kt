@@ -349,8 +349,8 @@ fun EditorSubtitlesAndSyncSheet(
                       style = MaterialTheme.typography.labelSmall,
                       color = Color(0xFF38BDF8),
                     )
-                    IconButton(onClick = { onDeleteSubtitleCue(cue.id) }, modifier = Modifier.size(30.dp)) {
-                      Icon(Icons.Default.DeleteOutline, contentDescription = "حذف السطر", tint = Color(0xFFFB7185), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { onDeleteSubtitleCue(cue.id) }, modifier = Modifier.size(48.dp)) {
+                      Icon(Icons.Default.DeleteOutline, contentDescription = "حذف السطر", tint = Color(0xFFFB7185), modifier = Modifier.size(20.dp))
                     }
                   }
                   OutlinedTextField(

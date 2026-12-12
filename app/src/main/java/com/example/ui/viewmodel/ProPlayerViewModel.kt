@@ -184,6 +184,16 @@ class ProPlayerViewModel(
 
   fun openMedia(uriString: String, title: String) {
     viewModelScope.launch {
+      if (!com.example.domain.util.NetworkAndMediaSafety.isMediaUriAccessible(getApplication(), uriString)) {
+        _uiState.update {
+          it.copy(
+            currentUri = uriString,
+            currentTitle = title,
+            playerToast = "تعذّر الوصول إلى ملف الفيديو — قد يكون نُقل أو حُذف",
+          )
+        }
+        return@launch
+      }
       val library = mediaRepository.allMediaFlow.first()
       val playlist =
         if (library.any { it.uriString == uriString }) {
@@ -534,7 +544,6 @@ class ProPlayerViewModel(
     viewModelScope.launch {
       val bmp = ClipAndPaletteEngine.extractFrameAt(getApplication(), uri, positionMs) ?: return@launch
       val palette = ClipAndPaletteEngine.extractDominantPalette(bmp)
-      bmp.recycle()
       _uiState.update { it.copy(ambientPalette = palette) }
     }
   }
@@ -551,8 +560,7 @@ class ProPlayerViewModel(
         ClipAndPaletteEngine.extractFrameAt(getApplication(), st.currentUri.toUri(), st.positionMs)
           ?: return@launch
       val argb = ClipAndPaletteEngine.samplePixelColor(bmp, normX, normY)
-      bmp.recycle()
-      val hex = String.format("#%06X", 0xFFFFFF and argb)
+      val hex = com.example.domain.util.Formatters.formatHexColor(argb)
       _uiState.update {
         it.copy(
           eyedropperPickedColorArgb = argb,

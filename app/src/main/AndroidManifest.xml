@@ -8,18 +8,27 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <!-- Foreground Services (Media3 Playback & Local Wi-Fi Sharing/Download Sync) -->
+    <!-- Foreground Services (Media3 Playback, Local Wi-Fi Sync, Screen Recording, Camera/Mic) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Android 13+ Runtime Notification Permission for Foreground Services & WorkManager -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Audio Dictation for Arabic SpeechRecognizer Subtitle Editor -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Biometric Authentication for Private Vault -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- CameraX Time-Lapse & Stop-Motion Studio -->
+    <!-- Audio Recording, External USB/Bluetooth Mic Selection & System Floating Recorder Widget -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- CameraX Teleprompter, Reaction Video & Time-Lapse Studio -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -53,6 +62,32 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- Share Sheet external Video / Audio receiver -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <!-- Custom Deep Link scheme: videhatak://editor, videhatak://downloads?url=..., etc. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="videhatak" />
+            </intent-filter>
+            <!-- Open external local/content videos directly in ProPlayer -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="video/*" />
+                <data android:scheme="file" android:mimeType="video/*" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -78,6 +113,11 @@
             tools:node="merge" />
 
         <service
+            android:name=".capture.ScreenRecorderForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+
+        <service
             android:name=".wallpaper.VidehatakLiveWallpaperService"
             android:exported="true"
             android:label="@string/live_wallpaper_label"
@@ -89,6 +129,25 @@
                 android:name="android.service.wallpaper"
                 android:resource="@xml/videhatak_live_wallpaper" />
         </service>
+
+        <service
+            android:name=".security.FloatingToolboxService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled floating quick toolbox overlay for screen recording, capture shortcuts, and clipboard URL downloads" />
+        </service>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

@@ -48,6 +48,14 @@ class SettingsDataStore(private val context: Context) {
     val LIVE_WALLPAPER_URI = stringPreferencesKey("live_wallpaper_uri")
     val LIVE_WALLPAPER_MUTED = booleanPreferencesKey("live_wallpaper_muted")
     val LIVE_WALLPAPER_CROP = booleanPreferencesKey("live_wallpaper_crop")
+    val APP_LANGUAGE = stringPreferencesKey("app_language")
+    val VAULT_PIN_HASH = stringPreferencesKey("vault_pin_hash")
+    val THERMAL_GUARD_ENABLED = booleanPreferencesKey("thermal_guard_enabled")
+    val REQUIRE_CHARGING_HEAVY = booleanPreferencesKey("require_charging_heavy")
+    val FLOATING_TOOLBOX_ENABLED = booleanPreferencesKey("floating_toolbox_enabled")
+    val DEFAULT_EXPORT_FPS = intPreferencesKey("default_export_fps")
+    val DEFAULT_EXPORT_BITRATE_MBPS = intPreferencesKey("default_export_bitrate_mbps")
+    val DEFAULT_EXPORT_HDR_TO_SDR = booleanPreferencesKey("default_export_hdr_to_sdr")
   }
 
   val settingsFlow: Flow<AppSettings> =
@@ -82,6 +90,14 @@ class SettingsDataStore(private val context: Context) {
         liveWallpaperVideoUri = prefs[Keys.LIVE_WALLPAPER_URI] ?: "",
         liveWallpaperMuted = prefs[Keys.LIVE_WALLPAPER_MUTED] ?: true,
         liveWallpaperScaleCrop = prefs[Keys.LIVE_WALLPAPER_CROP] ?: true,
+        appLanguage = prefs[Keys.APP_LANGUAGE] ?: "ar",
+        vaultPinHash = prefs[Keys.VAULT_PIN_HASH] ?: "",
+        thermalGuardEnabled = prefs[Keys.THERMAL_GUARD_ENABLED] ?: true,
+        requireChargingForHeavyExports = prefs[Keys.REQUIRE_CHARGING_HEAVY] ?: false,
+        floatingToolboxEnabled = prefs[Keys.FLOATING_TOOLBOX_ENABLED] ?: false,
+        defaultExportFps = prefs[Keys.DEFAULT_EXPORT_FPS] ?: 30,
+        defaultExportBitrateMbps = prefs[Keys.DEFAULT_EXPORT_BITRATE_MBPS] ?: 8,
+        defaultExportHdrToSdr = prefs[Keys.DEFAULT_EXPORT_HDR_TO_SDR] ?: true,
       )
     }
 
@@ -177,6 +193,33 @@ class SettingsDataStore(private val context: Context) {
       it[Keys.LIVE_WALLPAPER_URI] = videoUri
       it[Keys.LIVE_WALLPAPER_MUTED] = muted
       it[Keys.LIVE_WALLPAPER_CROP] = scaleCrop
+    }
+  }
+
+  suspend fun setAppLanguage(lang: String) {
+    context.videhatakDataStore.edit { it[Keys.APP_LANGUAGE] = lang }
+  }
+
+  suspend fun setVaultPinHash(hash: String) {
+    context.videhatakDataStore.edit { it[Keys.VAULT_PIN_HASH] = hash }
+  }
+
+  suspend fun setThermalAndBatteryGuard(thermalEnabled: Boolean, requireCharging: Boolean) {
+    context.videhatakDataStore.edit {
+      it[Keys.THERMAL_GUARD_ENABLED] = thermalEnabled
+      it[Keys.REQUIRE_CHARGING_HEAVY] = requireCharging
+    }
+  }
+
+  suspend fun setFloatingToolboxEnabled(enabled: Boolean) {
+    context.videhatakDataStore.edit { it[Keys.FLOATING_TOOLBOX_ENABLED] = enabled }
+  }
+
+  suspend fun setDefaultExportPreferences(fps: Int, bitrateMbps: Int, hdrToSdr: Boolean) {
+    context.videhatakDataStore.edit {
+      it[Keys.DEFAULT_EXPORT_FPS] = fps.coerceIn(24, 60)
+      it[Keys.DEFAULT_EXPORT_BITRATE_MBPS] = bitrateMbps.coerceIn(2, 50)
+      it[Keys.DEFAULT_EXPORT_HDR_TO_SDR] = hdrToSdr
     }
   }
 }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
@@ -59,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +104,7 @@ fun DownloadsCenterScreen(
   onRetryDownload: (DownloadRecordEntity) -> Unit,
   onDeleteDownload: (Long) -> Unit,
   onPlayDownloadedFile: (uri: String, title: String) -> Unit,
+  onEditDownloadedFile: (uri: String, title: String) -> Unit = { _, _ -> },
   onDeleteClipboardItem: (Long) -> Unit,
   onClearClipboardHistory: () -> Unit,
   onSubscribeCurrentPlaylist: () -> Unit,
@@ -128,8 +131,8 @@ fun DownloadsCenterScreen(
   modifier: Modifier = Modifier,
 ) {
   val clipboardManager = LocalClipboardManager.current
-  var selectedTab by remember { mutableIntStateOf(0) }
-  var showLiveDialog by remember { mutableStateOf(false) }
+  var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+  var showLiveDialog by rememberSaveable { mutableStateOf(false) }
 
   val txtBatchLauncher =
     rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) { uri ->
@@ -207,7 +210,7 @@ fun DownloadsCenterScreen(
                         Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                       }
                       Spacer(Modifier.width(4.dp))
-                      Text("جلب التفاصيل", maxLines = 1)
+                      Text(if (state.isExtracting) "جاري التحليل..." else "جلب التفاصيل", maxLines = 1)
                     }
                   }
 
@@ -345,6 +348,7 @@ fun DownloadsCenterScreen(
                   onRetry = { onRetryDownload(dl) },
                   onDelete = { onDeleteDownload(dl.id) },
                   onPlay = { uri -> onPlayDownloadedFile(uri, dl.title) },
+                  onEdit = { uri -> onEditDownloadedFile(uri, dl.title) },
                 )
               }
             }
@@ -424,6 +428,7 @@ private fun DownloadQueueRecordCard(
   onRetry: () -> Unit,
   onDelete: () -> Unit,
   onPlay: (String) -> Unit,
+  onEdit: (String) -> Unit,
 ) {
   Card(
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -535,6 +540,14 @@ private fun DownloadQueueRecordCard(
             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("تشغيل")
+          }
+          OutlinedButton(
+            onClick = { onEdit(uri) },
+            modifier = Modifier.testTag("download_edit_btn_${record.id}"),
+          ) {
+            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("للمحرر")
           }
         }
         Spacer(Modifier.weight(1f))

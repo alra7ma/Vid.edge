@@ -320,12 +320,23 @@ object VideoFrameAnalyzerEngine {
     count: Int = 6,
   ): List<Bitmap> =
     withContext(Dispatchers.IO) {
+      val safeCount = count.coerceIn(1, 10)
+      val cacheKey =
+        com.example.domain.util.PerformanceAndMemoryManager.buildTimelineStripKey(
+          uriString = uriString,
+          startMs = startMs,
+          endMs = endMs,
+          count = safeCount,
+        )
+      com.example.domain.util.PerformanceAndMemoryManager.getCachedTimelineStrip(cacheKey)?.let { cached ->
+        return@withContext cached
+      }
+
       val result = mutableListOf<Bitmap>()
       val retriever = MediaMetadataRetriever()
       try {
         retriever.setDataSource(context, uriString.toUri())
         val span = (endMs - startMs).coerceAtLeast(300L)
-        val safeCount = count.coerceIn(1, 10)
         for (i in 0 until safeCount) {
           val tMs = startMs + ((span * i.toDouble()) / safeCount).roundToLong()
           val raw =
@@ -338,6 +349,9 @@ object VideoFrameAnalyzerEngine {
       } catch (_: Exception) {
       } finally {
         runCatching { retriever.release() }
+      }
+      if (result.isNotEmpty()) {
+        com.example.domain.util.PerformanceAndMemoryManager.putCachedTimelineStrip(cacheKey, result)
       }
       result
     }

@@ -61,4 +61,15 @@ object Formatters {
     if (width <= 0 || height <= 0) return "غير معروف"
     return wrapLtr("${width}×${height}")
   }
+
+  fun formatMillis(ms: Long): String {
+    val sign = if (ms < 0L) "-" else if (ms > 0L) "+" else ""
+    return wrapLtr("${sign}${kotlin.math.abs(ms)} ms")
+  }
+
+  fun formatHexColor(argb: Int): String =
+    wrapLtr(String.format(Locale.ENGLISH, "#%06X", 0xFFFFFF and argb))
+
+  fun formatUrl(url: String): String =
+    if (url.isBlank()) "" else wrapLtr(url.trim())
 }

@@ -114,6 +114,8 @@ data class TeleprompterScriptEntity(
   val language: String = "ar",
   val scrollSpeedWpm: Int = 130,
   val fontSizeSp: Int = 28,
+  val mirrorText: Boolean = false,
+  val targetDurationSec: Int = 60,
   val updatedAt: Long = System.currentTimeMillis(),
 )
 
@@ -136,4 +138,6 @@ data class TeleprompterSceneEntity(
   val heading: String,
   val bodyText: String,
   val estimatedSeconds: Int = 15,
+  val recordedTakeUri: String = "",
+  val takeCount: Int = 0,
 )

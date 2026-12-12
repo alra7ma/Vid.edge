@@ -62,4 +62,17 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
 
   suspend fun setLiveWallpaperConfig(videoUri: String, muted: Boolean, scaleCrop: Boolean) =
     dataStore.setLiveWallpaperConfig(videoUri, muted, scaleCrop)
+
+  suspend fun setAppLanguage(lang: String) = dataStore.setAppLanguage(lang)
+
+  suspend fun setVaultPinHash(hash: String) = dataStore.setVaultPinHash(hash)
+
+  suspend fun setThermalAndBatteryGuard(thermalEnabled: Boolean, requireCharging: Boolean) =
+    dataStore.setThermalAndBatteryGuard(thermalEnabled, requireCharging)
+
+  suspend fun setFloatingToolboxEnabled(enabled: Boolean) =
+    dataStore.setFloatingToolboxEnabled(enabled)
+
+  suspend fun setDefaultExportPreferences(fps: Int, bitrateMbps: Int, hdrToSdr: Boolean) =
+    dataStore.setDefaultExportPreferences(fps, bitrateMbps, hdrToSdr)
 }

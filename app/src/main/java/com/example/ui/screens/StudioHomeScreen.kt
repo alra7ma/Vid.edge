@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -35,10 +36,13 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Wifi
@@ -106,6 +110,8 @@ fun StudioHomeScreen(
   onOpenAudioStudio: () -> Unit = {},
   onOpenAutomationStudio: (Int) -> Unit = {},
   onOpenVideoDoctor: (Int) -> Unit = {},
+  onOpenCaptureStudio: (Int) -> Unit = {},
+  onOpenSecurityVault: (Int) -> Unit = {},
   onOpenProjectInEditor: (ProjectEntity) -> Unit = {},
   onCreateProject: (title: String, res: String, ratio: String) -> Unit,
   onDeleteProject: (Long) -> Unit,
@@ -379,10 +385,52 @@ fun StudioHomeScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             QuickStudioActionTile(
+              title = "كاميرا المُلَقّن والتوثيق",
+              subtitle = "إملاء عربي • AE/AF • Peaking",
+              icon = Icons.Default.RecordVoiceOver,
+              accent = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.weight(1f).testTag("tile_teleprompter_camera"),
+              onClick = { onOpenCaptureStudio(0) },
+            )
+            QuickStudioActionTile(
+              title = "مسجل الشاشة وعزل AI",
+              subtitle = "ردة الفعل • Slate • ML Kit",
+              icon = Icons.Default.ScreenShare,
+              accent = MaterialTheme.colorScheme.tertiary,
+              modifier = Modifier.weight(1f).testTag("tile_screen_recorder_ai"),
+              onClick = { onOpenCaptureStudio(1) },
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            QuickStudioActionTile(
+              title = "الخزنة الخاصة وZIP مشفّر",
+              subtitle = "بصمة الإصبع • .nomedia • AES-256",
+              icon = Icons.Default.Lock,
+              accent = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.weight(1f).testTag("tile_private_vault"),
+              onClick = { onOpenSecurityVault(0) },
+            )
+            QuickStudioActionTile(
+              title = "التنظيف والنسخ الاحتياطي",
+              subtitle = "كاش ذكي • تشخيص • ZIP شامل",
+              icon = Icons.Default.CleaningServices,
+              accent = MaterialTheme.colorScheme.secondary,
+              modifier = Modifier.weight(1f).testTag("tile_cleaner_backup"),
+              onClick = { onOpenSecurityVault(2) },
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            QuickStudioActionTile(
               title = "مشروع مونتاج جديد",
               subtitle = "قوالب شخصية وحزم .zip",
               icon = Icons.Default.Add,
-              accent = MaterialTheme.colorScheme.tertiary,
+              accent = MaterialTheme.colorScheme.secondary,
               modifier = Modifier.weight(1f).testTag("tile_new_editor_project"),
               onClick = { showCreateDialog = true },
             )
@@ -535,7 +583,7 @@ private fun StudioHeroBanner(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
-            text = "PHASE 9/14 · VIDEO DOCTOR, OCR & THUMBNAILS",
+            text = "PHASE 13/14 · PERFORMANCE, ACCESSIBILITY & STABILITY",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
           )

@@ -3,9 +3,12 @@ package com.example.ui.viewmodel
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.data.local.db.dao.MediaAndSystemDao
 import com.example.data.local.db.dao.StudioDao
 import com.example.data.local.db.entity.ClipboardUrlHistoryEntity
@@ -55,10 +58,11 @@ class DownloadsViewModel(
   private val mediaDao: MediaAndSystemDao,
   private val mediaRepository: MediaRepository,
   private val settingsRepository: SettingsRepository,
+  private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : AndroidViewModel(application) {
 
-  private val urlInput = MutableStateFlow("")
-  private val activeCookie = MutableStateFlow("")
+  private val urlInput = MutableStateFlow(savedStateHandle.get<String>("dl_url_input") ?: "")
+  private val activeCookie = MutableStateFlow(savedStateHandle.get<String>("dl_active_cookie") ?: "")
   private val isExtracting = MutableStateFlow(false)
   private val extractedDetails = MutableStateFlow<ExtractedMediaDetails?>(null)
   private val liveRecordingActive = MutableStateFlow(false)
@@ -108,6 +112,7 @@ class DownloadsViewModel(
 
   fun updateUrlInput(text: String, sourceType: String = "CLIPBOARD") {
     urlInput.value = text
+    savedStateHandle["dl_url_input"] = text
     if (text.startsWith("http://") || text.startsWith("https://")) {
       viewModelScope.launch {
         studioDao.upsertClipboardHistory(
@@ -122,6 +127,7 @@ class DownloadsViewModel(
     val url = links.firstOrNull() ?: sharedText.trim()
     if (url.startsWith("http://") || url.startsWith("https://")) {
       urlInput.value = url
+      savedStateHandle["dl_url_input"] = url
       viewModelScope.launch {
         studioDao.upsertClipboardHistory(
           ClipboardUrlHistoryEntity(url = url, label = "مشاركة خارجية", sourceType = "SHARE_SHEET")
@@ -137,8 +143,19 @@ class DownloadsViewModel(
       statusMessage.value = "يرجى إدخال رابط يبدأ بـ http أو https أو rtsp"
       return
     }
+    if (!com.example.domain.util.NetworkAndMediaSafety.isInternetConnected(getApplication())) {
+      statusMessage.value = "لا يوجد اتصال بالإنترنت حالياً؛ تأكد من الشبكة ثم أعد المحاولة"
+      return
+    }
+    if (!com.example.domain.util.GlobalActionDebouncer.instance.allow("dl_extract_$clean")) {
+      return
+    }
     urlInput.value = clean
-    if (cookie.isNotBlank()) activeCookie.value = cookie
+    savedStateHandle["dl_url_input"] = clean
+    if (cookie.isNotBlank()) {
+      activeCookie.value = cookie
+      savedStateHandle["dl_active_cookie"] = cookie
+    }
 
     viewModelScope.launch {
       isExtracting.value = true
@@ -159,7 +176,7 @@ class DownloadsViewModel(
             if (details.expandedUrl != clean) " (تم فك الرابط المختصر)" else ""
           "تم تحليل: ${details.title}$unshortNote"
         } else {
-          "تعذر جلب تفاصيل الرابط"
+          "تعذر جلب تفاصيل الرابط — تحقق من اتصالك أو صلاحية الرابط"
         }
     }
   }
@@ -179,6 +196,18 @@ class DownloadsViewModel(
     val targetUrl = details?.expandedUrl ?: urlInput.value.trim()
     if (targetUrl.isBlank()) {
       statusMessage.value = "أدخل رابط التحميل أولاً"
+      return
+    }
+    if (!com.example.domain.util.GlobalActionDebouncer.instance.allow("dl_enqueue_$targetUrl")) {
+      return
+    }
+    val estBytes =
+      details?.formats?.firstOrNull { it.formatId == formatId || it.resolution == qualityLabel }?.sizeBytes
+        ?.takeIf { it > 0L } ?: (if (isAudioOnly) 15L * 1024L * 1024L else 80L * 1024L * 1024L)
+    val spaceCheck =
+      com.example.domain.util.StoragePreflightGuard.checkStorageForTask(getApplication(), estBytes)
+    if (!spaceCheck.hasEnoughSpace) {
+      statusMessage.value = spaceCheck.messageAr
       return
     }
 
@@ -347,8 +376,24 @@ class DownloadsViewModel(
       statusMessage.value = "أدخل رابط البث المباشر HLS أو RTSP"
       return
     }
+    if (!com.example.domain.util.NetworkAndMediaSafety.isInternetConnected(getApplication())) {
+      statusMessage.value = "لا يوجد اتصال بالإنترنت لتسجيل البث المباشر"
+      return
+    }
     if (liveRecordingActive.value) {
       statusMessage.value = "يوجد تسجيل بث مباشر قيد التشغيل بالفعل"
+      return
+    }
+    if (!com.example.domain.util.GlobalActionDebouncer.instance.allow("dl_live_rec_$clean")) {
+      return
+    }
+    val spaceCheck =
+      com.example.domain.util.StoragePreflightGuard.checkStorageForTask(
+        getApplication(),
+        estimatedRequiredBytes = 120L * 1024L * 1024L,
+      )
+    if (!spaceCheck.hasEnoughSpace) {
+      statusMessage.value = spaceCheck.messageAr
       return
     }
 
@@ -433,6 +478,22 @@ class DownloadsViewModel(
   }
 
   fun retryDownload(record: DownloadRecordEntity) {
+    if (!com.example.domain.util.NetworkAndMediaSafety.isInternetConnected(getApplication())) {
+      statusMessage.value = "لا يوجد اتصال بالإنترنت لإعادة المحاولة"
+      return
+    }
+    if (!com.example.domain.util.GlobalActionDebouncer.instance.allow("dl_retry_${record.id}")) {
+      return
+    }
+    val spaceCheck =
+      com.example.domain.util.StoragePreflightGuard.checkStorageForTask(
+        getApplication(),
+        estimatedRequiredBytes = record.totalBytes.coerceAtLeast(50L * 1024L * 1024L),
+      )
+    if (!spaceCheck.hasEnoughSpace) {
+      statusMessage.value = spaceCheck.messageAr
+      return
+    }
     viewModelScope.launch {
       val settings = settingsRepository.settingsFlow.first()
       studioDao.updateDownloadProgress(record.id, "QUEUED", 0, 0L, record.totalBytes, 0L)
@@ -504,6 +565,13 @@ class DownloadsViewModel(
 
   fun checkSubscriptionNow(sub: PlaylistSubscriptionEntity) {
     if (isCheckingSubs.value) return
+    if (!com.example.domain.util.NetworkAndMediaSafety.isInternetConnected(getApplication())) {
+      statusMessage.value = "لا يوجد اتصال بالإنترنت لفحص القائمة"
+      return
+    }
+    if (!com.example.domain.util.GlobalActionDebouncer.instance.allow("dl_sub_check_${sub.id}")) {
+      return
+    }
     viewModelScope.launch {
       isCheckingSubs.value = true
       val settings = settingsRepository.settingsFlow.first()
@@ -581,6 +649,18 @@ class DownloadsViewModel(
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
   ) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+      return DownloadsViewModel(
+        application,
+        studioDao,
+        mediaDao,
+        mediaRepository,
+        settingsRepository,
+        extras.createSavedStateHandle(),
+      ) as T
+    }
+
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       return DownloadsViewModel(

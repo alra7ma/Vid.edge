@@ -682,6 +682,16 @@ class AudioStudioViewModel(
   fun exportAudiogramVideo() {
     val buf = activeBuffer ?: return
     val st = _uiState.value
+    if (st.isBusy || !com.example.domain.util.GlobalActionDebouncer.instance.allow("audiogram_export")) return
+    val spaceCheck =
+      com.example.domain.util.StoragePreflightGuard.checkStorageForTask(
+        context = getApplication(),
+        estimatedRequiredBytes = (buf.durationMs / 1000L).coerceAtLeast(5L) * 400_000L,
+      )
+    if (!spaceCheck.hasEnoughSpace) {
+      setStatus(spaceCheck.messageAr)
+      return
+    }
     viewModelScope.launch {
       setBusy(true, 5, "تصيير فيديو Audiogram Pro بـ 32 نطاق طيفي...")
       val coverBmp: Bitmap? =

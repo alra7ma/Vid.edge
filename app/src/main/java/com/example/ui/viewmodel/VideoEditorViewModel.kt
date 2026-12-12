@@ -8,8 +8,11 @@ import android.provider.OpenableColumns
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -74,6 +77,9 @@ import com.example.editor.audio.LiveStudioAudioRecorder
 import com.example.editor.audio.LufsTargetPreset
 import com.example.editor.audio.SoundscapePreset
 import com.example.editor.gl.ProceduralCarrierGenerator
+import com.example.security.ExportSafetyDecision
+import com.example.security.ExportSafetyLevel
+import com.example.security.ThermalAndBatteryGuard
 import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -126,6 +132,7 @@ data class VideoEditorUiState(
   val isRecordingVoiceover: Boolean = false,
   val voiceoverMeterDb: Float = -60f,
   val voiceoverElapsedMs: Long = 0L,
+  val exportGuardDecision: ExportSafetyDecision? = null,
   val statusMessage: String? = null,
 ) {
   val selectedClip: TimelineClip?
@@ -142,6 +149,7 @@ class VideoEditorViewModel(
   private val mediaDao: MediaAndSystemDao,
   private val mediaRepository: MediaRepository,
   private val settingsRepository: SettingsRepository,
+  private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : AndroidViewModel(application) {
 
   private val _uiState = MutableStateFlow(VideoEditorUiState())
@@ -236,9 +244,16 @@ class VideoEditorViewModel(
 
   fun openOrCreateProject(projectId: Long, initialTitle: String?, seedMediaUri: String? = null) {
     viewModelScope.launch {
-      if (projectId > 0L) {
-        if (lastOpenedProjectId == projectId && _uiState.value.project.projectId == projectId) return@launch
-        val entity = studioDao.getProjectById(projectId)
+      val savedProjectId = savedStateHandle.get<Long>("editor_project_id") ?: 0L
+      val effectiveProjectId =
+        when {
+          projectId > 0L -> projectId
+          seedMediaUri.isNullOrBlank() && initialTitle.isNullOrBlank() && savedProjectId > 0L -> savedProjectId
+          else -> 0L
+        }
+      if (effectiveProjectId > 0L) {
+        if (lastOpenedProjectId == effectiveProjectId && _uiState.value.project.projectId == effectiveProjectId) return@launch
+        val entity = studioDao.getProjectById(effectiveProjectId)
         if (entity != null) {
           val decoded =
             TimelineEngine.decodeState(entity.timelineJson)
@@ -252,10 +267,11 @@ class VideoEditorViewModel(
                 useProxyPreview = entity.proxyEnabled,
               )
           val hydrated = decoded.copy(projectId = entity.id, title = entity.title)
+          val savedClipId = savedStateHandle.get<String>("editor_selected_clip_id")
           undoStack.clear()
           redoStack.clear()
           lastOpenedProjectId = entity.id
-          applyStateInternal(hydrated, pushUndo = false, scheduleSave = false)
+          applyStateInternal(hydrated, pushUndo = false, scheduleSave = false, preferredSelectedId = savedClipId)
           refreshMissingThumbnails(hydrated)
           syncPlayerQueue(hydrated)
           return@launch
@@ -271,10 +287,13 @@ class VideoEditorViewModel(
         return@launch
       }
 
+      val appSettings = settingsRepository.settingsFlow.first()
       var fresh =
         TimelineProjectState(
           projectId = 0L,
           title = initialTitle?.takeIf { it.isNotBlank() } ?: "مشروع مونتاج جديد",
+          targetFps = appSettings.defaultExportFps.coerceIn(24, 60),
+          hdrToSdr = appSettings.defaultExportHdrToSdr,
         )
       undoStack.clear()
       redoStack.clear()
@@ -386,6 +405,7 @@ class VideoEditorViewModel(
   }
 
   fun selectClip(clipId: String) {
+    savedStateHandle["editor_selected_clip_id"] = clipId
     _uiState.update { it.copy(selectedClipId = clipId) }
     scheduleLiveEffectsSync()
   }
@@ -803,14 +823,55 @@ class VideoEditorViewModel(
     syncPlayerQueue(next)
   }
 
-  fun exportProjectVideo() {
+  fun exportProjectVideo(bypassGuard: Boolean = false) {
     if (_uiState.value.isExporting) return
+    if (!com.example.domain.util.GlobalActionDebouncer.instance.allow("editor_export_btn")) return
     val project = _uiState.value.project
-    if (project.clips.none { it.trackType == TrackType.MAIN_VIDEO }) {
+    val mainClips = project.clips.filter { it.trackType == TrackType.MAIN_VIDEO }
+    if (mainClips.isEmpty()) {
       postMessage("أضف مقطع فيديو على الأقل قبل التصدير")
       return
     }
+    val brokenClip =
+      mainClips.firstOrNull { clip ->
+        !clip.isFreezeFrame &&
+          !clip.isProceduralGenerator &&
+          !com.example.domain.util.NetworkAndMediaSafety.isMediaUriAccessible(
+            getApplication(),
+            clip.sourceUri,
+          )
+      }
+    if (brokenClip != null) {
+      postMessage("تعذّر الوصول إلى «${brokenClip.displayName}» — قد يكون حُذف أو نُقل")
+      return
+    }
+    val estimatedBytes = _uiState.value.renderEstimate.estimatedSizeBytes.coerceAtLeast(15L * 1024L * 1024L)
+    val spaceCheck =
+      com.example.domain.util.StoragePreflightGuard.checkStorageForTask(
+        context = getApplication(),
+        estimatedRequiredBytes = estimatedBytes,
+      )
+    if (!spaceCheck.hasEnoughSpace) {
+      postMessage(spaceCheck.messageAr)
+      return
+    }
     viewModelScope.launch {
+      val settings = settingsRepository.settingsFlow.first()
+      if (!bypassGuard) {
+        val totalMs = TimelineEngine.totalTimelineDurationMs(project)
+        val isHeavyExport = totalMs >= 20_000L || project.targetHeightPx >= 1080 || project.exportOriginal4K
+        val safety =
+          ThermalAndBatteryGuard.evaluateCurrentDevice(
+            context = getApplication(),
+            thermalGuardEnabled = settings.thermalGuardEnabled,
+            requireChargingForHeavyExports = settings.requireChargingForHeavyExports,
+            isHeavyExport = isHeavyExport,
+          )
+        if (safety.level != ExportSafetyLevel.SAFE) {
+          _uiState.update { it.copy(exportGuardDecision = safety) }
+          return@launch
+        }
+      }
       val startMs = System.currentTimeMillis()
       _uiState.update {
         it.copy(
@@ -818,9 +879,10 @@ class VideoEditorViewModel(
           exportProgress = 2,
           exportStageLabel = "تهيئة التصدير...",
           lastExportResult = null,
+          exportGuardDecision = null,
         )
       }
-      val saveFolder = settingsRepository.settingsFlow.first().saveFolderUri
+      val saveFolder = settings.saveFolderUri
       val res =
         VideoTransformerEngine.exportTimelineProject(
           context = getApplication(),
@@ -874,6 +936,15 @@ class VideoEditorViewModel(
         }
       }
     }
+  }
+
+  fun confirmExportDespiteGuard() {
+    _uiState.update { it.copy(exportGuardDecision = null) }
+    exportProjectVideo(bypassGuard = true)
+  }
+
+  fun dismissExportGuard() {
+    _uiState.update { it.copy(exportGuardDecision = null) }
   }
 
   fun togglePlayPause() {
@@ -1829,6 +1900,8 @@ class VideoEditorViewModel(
         renderEstimate = TimelineEngine.estimateRender(next),
       )
     }
+    savedStateHandle["editor_selected_clip_id"] = resolvedSelection
+    savedStateHandle["editor_project_id"] = next.projectId
 
     if (scheduleSave) {
       scheduleAutoSave(next)
@@ -1992,9 +2065,8 @@ class VideoEditorViewModel(
     ttsBridge.release()
     exoPlayer?.release()
     exoPlayer = null
-    _uiState.value.clipThumbnails.values.flatten().forEach { bmp ->
-      runCatching { if (!bmp.isRecycled) bmp.recycle() }
-    }
+    // Thumbnails are lifecycle-managed by PerformanceAndMemoryManager LruCache; clear references only.
+    _uiState.update { it.copy(clipThumbnails = emptyMap()) }
   }
 
   class Factory(
@@ -2004,6 +2076,18 @@ class VideoEditorViewModel(
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
   ) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+      return VideoEditorViewModel(
+        app,
+        studioDao,
+        mediaDao,
+        mediaRepository,
+        settingsRepository,
+        extras.createSavedStateHandle(),
+      ) as T
+    }
+
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       return VideoEditorViewModel(app, studioDao, mediaDao, mediaRepository, settingsRepository) as T

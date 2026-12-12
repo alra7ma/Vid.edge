@@ -34,6 +34,10 @@ sealed interface AppRoute {
 
   @Serializable data class VideoDoctor(val initialTab: Int = 0) : AppRoute
 
+  @Serializable data class CaptureStudio(val initialTab: Int = 0) : AppRoute
+
+  @Serializable data class SecurityVault(val initialTab: Int = 0) : AppRoute
+
   @Serializable
   data class RoadmapModulePreview(
     val phaseNumber: Int,
@@ -86,10 +90,30 @@ object VidehatakRoadmap {
         "فحص المواصفات والذرات وSHA-256، مدقق شورتس/تيك توك/ريلز/واتساب/تيليجرام + Safe-Zone وإصلاح تلقائي، حزمة النشر، مقارنة PSNR/SSIM وخريطة الفروقات وفيديو قبل/بعد، ضبط تزامن الصوت الحي بالمللي ثانية، مسح البيانات الوصفية، ML Kit OCR، Contact/Sprite + WebVTT، تقارير PDF وHTML5، GIF (Median-Cut + Dither)، ملصقات 512×512 Animated WebP، مصغرات 16:9، الشاشة المقسمة، إطار الهاتف، وخلفية الفيديو الحية",
         isCompleted = true,
       ),
-      RoadmapPhaseInfo(10, "محول الصور المتحركة والملصقات", "تحويل لقطات الفيديو إلى GIF/WebP عالية الجودة"),
-      RoadmapPhaseInfo(11, "العلامة المائية والهوية", "إضافة شعارات ونصوص عربية مخصصة بمواضع ذكية"),
-      RoadmapPhaseInfo(12, "الترجمة والنصوص التلقائية", "توليد ومزامنة ملفات SRT/VTT وتحرير التوقيت"),
-      RoadmapPhaseInfo(13, "النسخ الاحتياطي والمشاركة", "حزم مشاركة ذكية، روابط سريعة وتصدير الإحصائيات"),
+      RoadmapPhaseInfo(
+        10,
+        "أدوات التصوير والتسجيل والذكاء المحلي",
+        "مسجل الشاشة (MediaProjection + زر عائم + صوت داخلي/ميكروفون)، ردة الفعل + اللوح السينمائي 1kHz، كاميرا المُلَقّن (Room، إملاء عربي، مرآة، تمرير بالصوت/التصفيق/أزرار الصوت/الحركة/الوجه، AE/AF/AWB، الأفق، Histogram/Zebra/Focus Peaking، كاميرا التوثيق، ميكروفون بلوتوث/USB-C)، وعزل الخلفية محلياً بـ ML Kit",
+        isCompleted = true,
+      ),
+      RoadmapPhaseInfo(
+        11,
+        "الأمان، الحماية، والإدارة الشاملة",
+        "الخزنة الخاصة (.nomedia + AES-256-GCM + BiometricPrompt/PIN)، مشاركة ZIP مشفّرة AES-256، الوضع العائم للأدوات السريعة، الحماية الحرارية والبطارية للتصدير، الإعدادات الشاملة، منظف المساحة الذكي، سجل التشخيص .txt، والنسخ الاحتياطي الكامل ZIP",
+        isCompleted = true,
+      ),
+      RoadmapPhaseInfo(
+        12,
+        "الاختبارات الآلية الشاملة",
+        "حزمة اختبارات وحدات حقيقية لمحركات الفيديو والألوان، Homography، Reinhard WB، LUTs، قارئات SRT/VTT/M3U8/فصول يوتيوب، ومعالجات الصوت DSP وLUFS والـ FFT",
+        isCompleted = true,
+      ),
+      RoadmapPhaseInfo(
+        13,
+        "تحسين الأداء، جودة التجربة، والاستقرار",
+        "LruCache + Bitmap Pool، فحص المساحة قبل المهام، منع التكرار وWorkManager Unique Queue، تنظيف تسريبات الكاميرا والمشغل وWebView، تدقيق RTL ومناطق اللمس 48dp، SavedStateHandle، Deep Links وShare Sheet، واختبارات Compose UI",
+        isCompleted = true,
+      ),
       RoadmapPhaseInfo(14, "الصقل النهائي والأداء", "تحسين استهلاك البطارية، الاختبارات الشاملة وإصدار الإنتاج"),
     )
 }

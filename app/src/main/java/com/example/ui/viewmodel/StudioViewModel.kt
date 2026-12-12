@@ -104,6 +104,49 @@ class StudioViewModel(
     viewModelScope.launch { settingsRepository.removeScanFolder(uri) }
   }
 
+  fun setAppLanguage(lang: String) {
+    viewModelScope.launch { settingsRepository.setAppLanguage(lang) }
+  }
+
+  fun setDefaultExportPreferences(fps: Int, bitrateMbps: Int, hdrToSdr: Boolean) {
+    viewModelScope.launch { settingsRepository.setDefaultExportPreferences(fps, bitrateMbps, hdrToSdr) }
+  }
+
+  fun setThermalAndBatteryGuard(thermalEnabled: Boolean, requireCharging: Boolean) {
+    viewModelScope.launch { settingsRepository.setThermalAndBatteryGuard(thermalEnabled, requireCharging) }
+  }
+
+  fun setFloatingToolboxEnabled(enabled: Boolean) {
+    viewModelScope.launch { settingsRepository.setFloatingToolboxEnabled(enabled) }
+  }
+
+  fun updateQuickNetworkPrefs(
+    wifiOnly: Boolean,
+    dnsOverHttps: Boolean,
+    proxyHost: String,
+    proxyPort: Int,
+  ) {
+    viewModelScope.launch {
+      val cur = uiState.value.settings
+      settingsRepository.updateDownloadNetworkSettings(
+        wifiOnly = wifiOnly,
+        editorReadyDefault = cur.editorReadyFormatDefault,
+        maxConcurrent = cur.maxConcurrentDownloads,
+        speedLimitKbps = cur.speedLimitKbps,
+        proxyHost = proxyHost.trim(),
+        proxyPort = proxyPort.coerceIn(0, 65535),
+        dnsOverHttps = dnsOverHttps,
+        userAgent = cur.customUserAgent,
+        referer = cur.customReferer,
+        filenameTemplate = cur.filenameTemplate,
+        organizeByFolderMode = cur.organizeByFolderMode,
+        scheduleEnabled = cur.scheduledDownloadEnabled,
+        scheduleHour = cur.scheduledHour,
+        scheduleMinute = cur.scheduledMinute,
+      )
+    }
+  }
+
   class Factory(
     private val studioRepository: StudioRepository,
     private val mediaRepository: MediaRepository,

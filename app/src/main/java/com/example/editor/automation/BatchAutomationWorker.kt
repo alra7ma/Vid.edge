@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
@@ -42,15 +43,32 @@ class BatchAutomationWorker(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun enqueue(context: Context, payload: BatchJobPayload): UUID {
+    fun enqueue(
+      context: Context,
+      payload: BatchJobPayload,
+      requiresCharging: Boolean = false,
+    ): UUID {
       val serialized = json.encodeToString(BatchJobPayload.serializer(), payload)
+      val constraints =
+        Constraints.Builder()
+          .setRequiresCharging(requiresCharging)
+          .build()
       val req =
         OneTimeWorkRequestBuilder<BatchAutomationWorker>()
           .setInputData(Data.Builder().putString(KEY_PAYLOAD_JSON, serialized).build())
-          .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+          .setConstraints(constraints)
+          .let { builder ->
+            if (!requiresCharging) builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            else builder
+          }
           .addTag(TAG_BATCH_WORK)
           .build()
-      WorkManager.getInstance(context).enqueue(req)
+      val uniqueName = "videhatak_batch_${payload.kind.name}_${payload.sourceUris.joinToString("|").hashCode()}"
+      WorkManager.getInstance(context).enqueueUniqueWork(
+        uniqueName,
+        androidx.work.ExistingWorkPolicy.KEEP,
+        req,
+      )
       return req.id
     }
   }

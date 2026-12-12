@@ -1,9 +1,12 @@
 package com.example.ui.viewmodel
 
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.data.local.db.entity.MediaTagEntity
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.SettingsRepository
@@ -46,9 +49,16 @@ class MediaInspectorViewModel(
   private val mediaRepository: MediaRepository,
   private val studioRepository: StudioRepository,
   private val settingsRepository: SettingsRepository,
+  private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
-  private val filterState = MutableStateFlow(MediaFilterState())
+  private val filterState =
+    MutableStateFlow(
+      MediaFilterState(
+        query = savedStateHandle.get<String>("gallery_query") ?: "",
+        favoritesOnly = savedStateHandle.get<Boolean>("gallery_fav_only") ?: false,
+      )
+    )
   private val duplicateGroups = MutableStateFlow<List<DuplicateGroup>>(emptyList())
   private val storageStats = MutableStateFlow(StorageDashboardStats())
   private val hardwareCodecs = MutableStateFlow<List<HardwareCodecInfo>>(emptyList())
@@ -166,6 +176,7 @@ class MediaInspectorViewModel(
   }
 
   fun updateQuery(query: String) {
+    savedStateHandle["gallery_query"] = query
     filterState.update { it.copy(query = query) }
   }
 
@@ -190,10 +201,16 @@ class MediaInspectorViewModel(
   }
 
   fun toggleFavoritesOnly() {
-    filterState.update { it.copy(favoritesOnly = !it.favoritesOnly) }
+    filterState.update {
+      val next = !it.favoritesOnly
+      savedStateHandle["gallery_fav_only"] = next
+      it.copy(favoritesOnly = next)
+    }
   }
 
   fun resetFilters() {
+    savedStateHandle["gallery_query"] = ""
+    savedStateHandle["gallery_fav_only"] = false
     filterState.value = MediaFilterState()
   }
 
@@ -235,6 +252,16 @@ class MediaInspectorViewModel(
     private val studioRepository: StudioRepository,
     private val settingsRepository: SettingsRepository,
   ) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+      return MediaInspectorViewModel(
+        mediaRepository,
+        studioRepository,
+        settingsRepository,
+        extras.createSavedStateHandle(),
+      ) as T
+    }
+
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       return MediaInspectorViewModel(mediaRepository, studioRepository, settingsRepository) as T

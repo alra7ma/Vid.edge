@@ -43,13 +43,26 @@ object ClipAndPaletteEngine {
 
   suspend fun extractFrameAt(context: Context, uri: Uri, positionMs: Long): Bitmap? =
     withContext(Dispatchers.IO) {
+      val cacheKey =
+        com.example.domain.util.PerformanceAndMemoryManager.buildFrameKey(
+          uriString = uri.toString(),
+          positionMs = positionMs,
+        )
+      com.example.domain.util.PerformanceAndMemoryManager.getCachedFrame(cacheKey)?.let { cached ->
+        return@withContext cached
+      }
       val retriever = MediaMetadataRetriever()
       try {
         retriever.setDataSource(context, uri)
-        retriever.getFrameAtTime(
-          positionMs.coerceAtLeast(0L) * 1000L,
-          MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-        )
+        val bmp =
+          retriever.getFrameAtTime(
+            positionMs.coerceAtLeast(0L) * 1000L,
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+          )
+        if (bmp != null) {
+          com.example.domain.util.PerformanceAndMemoryManager.putCachedFrame(cacheKey, bmp)
+        }
+        bmp
       } catch (_: Exception) {
         null
       } finally {

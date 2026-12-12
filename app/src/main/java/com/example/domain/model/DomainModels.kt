@@ -36,6 +36,15 @@ data class AppSettings(
   val liveWallpaperVideoUri: String = "",
   val liveWallpaperMuted: Boolean = true,
   val liveWallpaperScaleCrop: Boolean = true,
+  // Phase 11: Security Vault, Thermal Guard, Floating Toolbox & Export Defaults
+  val appLanguage: String = "ar", // "ar", "en", "system"
+  val vaultPinHash: String = "",
+  val thermalGuardEnabled: Boolean = true,
+  val requireChargingForHeavyExports: Boolean = false,
+  val floatingToolboxEnabled: Boolean = false,
+  val defaultExportFps: Int = 30,
+  val defaultExportBitrateMbps: Int = 8,
+  val defaultExportHdrToSdr: Boolean = true,
 )
 
 enum class ResolutionTier(val labelAr: String) {

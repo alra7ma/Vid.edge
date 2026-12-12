@@ -369,6 +369,14 @@ fun SmartGalleryScreen(
   inspectedAsset?.let { asset ->
     AssetMetadataDialog(
       asset = asset,
+      onPlay = {
+        inspectedAsset = null
+        onPlayAsset(asset)
+      },
+      onEdit = {
+        inspectedAsset = null
+        onEditAsset(asset)
+      },
       onDismiss = { inspectedAsset = null },
     )
   }
@@ -612,6 +620,8 @@ private fun MediaAssetCard(
 @Composable
 private fun AssetMetadataDialog(
   asset: MediaAsset,
+  onPlay: () -> Unit,
+  onEdit: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   AlertDialog(
@@ -638,7 +648,13 @@ private fun AssetMetadataDialog(
       }
     },
     confirmButton = {
-      Button(onClick = onDismiss) { Text("إغلاق") }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onEdit) { Text("للمحرر") }
+        Button(onClick = onPlay) { Text("تشغيل") }
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("إغلاق") }
     },
   )
 }

@@ -58,4 +58,14 @@ class VidehatakApplication : Application() {
       YoutubeDlExtractorService.ensureInitialized(this@VidehatakApplication)
     }
   }
+
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    com.example.domain.util.PerformanceAndMemoryManager.onTrimMemory(level)
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    com.example.domain.util.PerformanceAndMemoryManager.clearAllCaches()
+  }
 }

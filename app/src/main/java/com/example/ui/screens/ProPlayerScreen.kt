@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
@@ -132,6 +133,7 @@ fun ProPlayerScreen(
   viewModel: ProPlayerViewModel,
   initialUri: String,
   initialTitle: String,
+  onSendToEditor: (uri: String, title: String) -> Unit = { _, _ -> },
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -324,6 +326,9 @@ fun ProPlayerScreen(
               PlayerAspectMode.RATIO_16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
             }
           playerView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, colorFilterPaint)
+        },
+        onRelease = { playerView ->
+          playerView.player = null
         },
         modifier =
           Modifier.fillMaxSize()
@@ -581,6 +586,18 @@ fun ProPlayerScreen(
         }
 
         Row {
+          if (state.currentUri.isNotBlank()) {
+            IconButton(
+              onClick = { onSendToEditor(state.currentUri, state.currentTitle) },
+              modifier = Modifier.testTag("player_send_to_editor_btn"),
+            ) {
+              Icon(
+                Icons.Default.MovieCreation,
+                contentDescription = "فتح في المحرر",
+                tint = Color.White,
+              )
+            }
+          }
           IconButton(onClick = { viewModel.toggleAudioOnlyMode() }) {
             Icon(
               Icons.Default.Headphones,

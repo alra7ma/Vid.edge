@@ -1,16 +1,22 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +35,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -61,9 +68,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.domain.util.DeepLinkDestination
+import com.example.domain.util.DeepLinkRouter
+import com.example.domain.util.ParsedDeepLink
+import com.example.editor.TrackType
+import com.example.security.FloatingToolboxService
+import com.example.security.PrivateVaultEngine
 import com.example.ui.navigation.AppRoute
 import com.example.ui.screens.AudioStudioScreen
 import com.example.ui.screens.AutomationStudioScreen
+import com.example.ui.screens.CaptureStudioScreen
 import com.example.ui.screens.CodecInspectorScreen
 import com.example.ui.screens.DlnaCasterScreen
 import com.example.ui.screens.DownloadsCenterScreen
@@ -71,6 +85,7 @@ import com.example.ui.screens.InspectorHubScreen
 import com.example.ui.screens.MediaSnifferWebViewScreen
 import com.example.ui.screens.ProPlayerScreen
 import com.example.ui.screens.RoadmapModulePreviewScreen
+import com.example.ui.screens.SecurityVaultAndBackupScreen
 import com.example.ui.screens.SettingsPermissionsScreen
 import com.example.ui.screens.SmartGalleryScreen
 import com.example.ui.screens.StudioHomeScreen
@@ -81,20 +96,42 @@ import com.example.ui.screens.WifiPortalScreen
 import com.example.ui.theme.VidehatakTheme
 import com.example.ui.viewmodel.AudioStudioViewModel
 import com.example.ui.viewmodel.AutomationStudioViewModel
+import com.example.ui.viewmodel.CaptureStudioViewModel
 import com.example.ui.viewmodel.ConnectivityAndTasksViewModel
 import com.example.ui.viewmodel.DownloadsUiState
 import com.example.ui.viewmodel.DownloadsViewModel
 import com.example.ui.viewmodel.MediaInspectorViewModel
 import com.example.ui.viewmodel.ProPlayerViewModel
+import com.example.ui.viewmodel.SecurityAndAdminViewModel
 import com.example.ui.viewmodel.StudioViewModel
 import com.example.ui.viewmodel.VideoDoctorViewModel
 import com.example.ui.viewmodel.VideoEditorUiState
 import com.example.ui.viewmodel.VideoEditorViewModel
+import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+
+  override fun attachBaseContext(newBase: Context) {
+    val lang =
+      newBase
+        .getSharedPreferences("videhatak_locale", MODE_PRIVATE)
+        .getString("app_language", "ar") ?: "ar"
+    if (lang == "ar" || lang == "en") {
+      val locale = Locale.forLanguageTag(lang)
+      val config = Configuration(newBase.resources.configuration)
+      config.setLocale(locale)
+      config.setLayoutDirection(locale)
+      super.attachBaseContext(newBase.createConfigurationContext(config))
+    } else {
+      super.attachBaseContext(newBase)
+    }
+  }
 
   private var pendingShortcutAction by mutableStateOf<String?>(null)
   private var pendingSharedText by mutableStateOf<String?>(null)
+  private var pendingSharedMediaUris by mutableStateOf<List<Uri>>(emptyList())
+  private var pendingSharedMediaMime by mutableStateOf<String?>(null)
+  private var pendingDeepLink by mutableStateOf<ParsedDeepLink?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -195,6 +232,28 @@ class MainActivity : ComponentActivity() {
               app.settingsRepository,
             )
         )
+      val captureVm: CaptureStudioViewModel =
+        viewModel(
+          factory =
+            CaptureStudioViewModel.Factory(
+              app,
+              app.studioRepository,
+              app.mediaRepository,
+              app.settingsRepository,
+              app.database.mediaAndSystemDao(),
+            )
+        )
+      val securityVm: SecurityAndAdminViewModel =
+        viewModel(
+          factory =
+            SecurityAndAdminViewModel.Factory(
+              app,
+              app.database.studioDao(),
+              app.database.mediaAndSystemDao(),
+              app.mediaRepository,
+              app.settingsRepository,
+            )
+        )
 
       val studioState by studioVm.uiState.collectAsStateWithLifecycle()
       val inspectorState by inspectorVm.uiState.collectAsStateWithLifecycle()
@@ -202,7 +261,10 @@ class MainActivity : ComponentActivity() {
       val downloadsState by downloadsVm.uiState.collectAsStateWithLifecycle()
       val editorState by editorVm.uiState.collectAsStateWithLifecycle()
 
-      VidehatakTheme(themeMode = studioState.settings.themeMode) {
+      VidehatakTheme(
+        themeMode = studioState.settings.themeMode,
+        appLanguage = studioState.settings.appLanguage,
+      ) {
         VidehatakAppShell(
           studioVm = studioVm,
           inspectorVm = inspectorVm,
@@ -213,6 +275,8 @@ class MainActivity : ComponentActivity() {
           audioVm = audioVm,
           automationVm = automationVm,
           doctorVm = doctorVm,
+          captureVm = captureVm,
+          securityVm = securityVm,
           studioState = studioState,
           inspectorState = inspectorState,
           connectivityState = connectivityState,
@@ -220,8 +284,16 @@ class MainActivity : ComponentActivity() {
           editorState = editorState,
           shortcutAction = pendingShortcutAction,
           sharedText = pendingSharedText,
+          sharedMediaUris = pendingSharedMediaUris,
+          sharedMediaMime = pendingSharedMediaMime,
+          deepLink = pendingDeepLink,
           onShortcutConsumed = { pendingShortcutAction = null },
           onSharedTextConsumed = { pendingSharedText = null },
+          onSharedMediaConsumed = {
+            pendingSharedMediaUris = emptyList()
+            pendingSharedMediaMime = null
+          },
+          onDeepLinkConsumed = { pendingDeepLink = null },
         )
       }
     }
@@ -235,11 +307,42 @@ class MainActivity : ComponentActivity() {
 
   private fun consumeLaunchIntent(intent: Intent?) {
     if (intent == null) return
-    pendingShortcutAction = intent.action
-    if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-      val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
-      if (!shared.isNullOrBlank()) {
-        pendingSharedText = shared
+    val action = intent.action
+    when (action) {
+      Intent.ACTION_VIEW -> {
+        val data = intent.data ?: return
+        if (data.scheme.equals("videhatak", ignoreCase = true)) {
+          pendingDeepLink = DeepLinkRouter.parseDeepLinkUri(data)
+        } else {
+          pendingSharedMediaUris = listOf(data)
+          pendingSharedMediaMime = intent.type
+        }
+      }
+      Intent.ACTION_SEND -> {
+        if (intent.type == "text/plain") {
+          val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+          if (!shared.isNullOrBlank()) {
+            pendingSharedText = shared
+          }
+        } else {
+          val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+          if (streamUri != null) {
+            pendingSharedMediaUris = listOf(streamUri)
+            pendingSharedMediaMime = intent.type
+          }
+        }
+      }
+      Intent.ACTION_SEND_MULTIPLE -> {
+        val uris = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        if (uris.isNotEmpty()) {
+          pendingSharedMediaUris = uris
+          pendingSharedMediaMime = intent.type
+        }
+      }
+      else -> {
+        if (action != null && action.startsWith("com.aistudio.videhatak.")) {
+          pendingShortcutAction = action
+        }
       }
     }
   }
@@ -264,6 +367,8 @@ private fun VidehatakAppShell(
   audioVm: AudioStudioViewModel,
   automationVm: AutomationStudioViewModel,
   doctorVm: VideoDoctorViewModel,
+  captureVm: CaptureStudioViewModel,
+  securityVm: SecurityAndAdminViewModel,
   studioState: com.example.ui.viewmodel.StudioUiState,
   inspectorState: com.example.ui.viewmodel.MediaInspectorUiState,
   connectivityState: com.example.ui.viewmodel.ConnectivityAndTasksUiState,
@@ -271,8 +376,13 @@ private fun VidehatakAppShell(
   editorState: VideoEditorUiState,
   shortcutAction: String?,
   sharedText: String?,
+  sharedMediaUris: List<Uri>,
+  sharedMediaMime: String?,
+  deepLink: ParsedDeepLink?,
   onShortcutConsumed: () -> Unit,
   onSharedTextConsumed: () -> Unit,
+  onSharedMediaConsumed: () -> Unit,
+  onDeepLinkConsumed: () -> Unit,
 ) {
   val context = LocalContext.current
   val navController = rememberNavController()
@@ -388,6 +498,63 @@ private fun VidehatakAppShell(
     onSharedTextConsumed()
   }
 
+  LaunchedEffect(sharedMediaUris, sharedMediaMime) {
+    if (sharedMediaUris.isEmpty()) return@LaunchedEffect
+    val uris = sharedMediaUris
+    val mime = sharedMediaMime.orEmpty().lowercase()
+    if (uris.size == 1 && mime.startsWith("audio/")) {
+      audioVm.loadMediaFromUri(uris.first(), "صوت خارجي")
+      navController.navigate(AppRoute.AudioStudio) { launchSingleTop = true }
+    } else if (uris.size == 1) {
+      inspectorVm.importPickedVideos(uris)
+      navController.navigate(
+        AppRoute.ProPlayer(uriString = uris.first().toString(), title = uris.first().lastPathSegment ?: "فيديو خارجي")
+      ) { launchSingleTop = true }
+    } else {
+      inspectorVm.importPickedVideos(uris)
+      editorVm.addClipsFromUris(uris, TrackType.MAIN_VIDEO)
+      navController.navigate(AppRoute.VideoEditor(projectId = 0L, initialTitle = "مقاطع مستوردة (${uris.size})")) {
+        launchSingleTop = true
+      }
+    }
+    onSharedMediaConsumed()
+  }
+
+  LaunchedEffect(deepLink) {
+    val link = deepLink ?: return@LaunchedEffect
+    val route: AppRoute =
+      when (link.destination) {
+        DeepLinkDestination.STUDIO_HOME -> AppRoute.StudioHome
+        DeepLinkDestination.SMART_GALLERY -> AppRoute.SmartGallery
+        DeepLinkDestination.DOWNLOADS_CENTER -> {
+          if (link.urlParam.isNotBlank()) {
+            downloadsVm.onIncomingSharedText(link.urlParam)
+          }
+          AppRoute.DownloadsCenter
+        }
+        DeepLinkDestination.VIDEO_EDITOR ->
+          AppRoute.VideoEditor(
+            projectId = 0L,
+            initialTitle = link.mediaTitle.ifBlank { "مشروع مونتاج" },
+            seedMediaUri = link.mediaUri,
+          )
+        DeepLinkDestination.PRO_PLAYER ->
+          AppRoute.ProPlayer(
+            uriString = link.mediaUri,
+            title = link.mediaTitle.ifBlank { "تشغيل فيديو" },
+          )
+        DeepLinkDestination.VIDEO_DOCTOR -> AppRoute.VideoDoctor(initialTab = link.initialTab)
+        DeepLinkDestination.CAPTURE_STUDIO -> AppRoute.CaptureStudio(initialTab = link.initialTab)
+        DeepLinkDestination.AUDIO_STUDIO -> AppRoute.AudioStudio
+        DeepLinkDestination.SECURITY_VAULT -> AppRoute.SecurityVault(initialTab = link.initialTab)
+      }
+    navController.navigate(route) {
+      popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+      launchSingleTop = true
+    }
+    onDeepLinkConsumed()
+  }
+
   LaunchedEffect(shortcutAction) {
     val targetRoute =
       when (shortcutAction) {
@@ -396,6 +563,16 @@ private fun VidehatakAppShell(
         "com.aistudio.videhatak.ACTION_DUPLICATES" -> AppRoute.InspectorHub(initialTab = 0)
         "com.aistudio.videhatak.ACTION_CODECS" -> AppRoute.CodecInspector
         "com.aistudio.videhatak.ACTION_STUDIO" -> AppRoute.StudioHome
+        FloatingToolboxService.ACTION_TOOLBOX_SCREEN_REC -> AppRoute.CaptureStudio(initialTab = 1)
+        FloatingToolboxService.ACTION_TOOLBOX_CAPTURE -> AppRoute.CaptureStudio(initialTab = 0)
+        FloatingToolboxService.ACTION_TOOLBOX_DOWNLOAD_CLIP -> {
+          val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+          val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+          if (clipText.startsWith("http://") || clipText.startsWith("https://")) {
+            downloadsVm.onIncomingSharedText(clipText)
+          }
+          AppRoute.DownloadsCenter
+        }
         else -> null
       }
     if (targetRoute != null) {
@@ -425,7 +602,9 @@ private fun VidehatakAppShell(
   val isAudioStudioFullscreen = currentDestination?.hasRoute<AppRoute.AudioStudio>() == true
   val isAutomationFullscreen = currentDestination?.hasRoute<AppRoute.AutomationStudio>() == true
   val isDoctorFullscreen = currentDestination?.hasRoute<AppRoute.VideoDoctor>() == true
-  val hideChrome = isPlayerFullscreen || isBrowserFullscreen || isEditorFullscreen || isAudioStudioFullscreen || isAutomationFullscreen || isDoctorFullscreen
+  val isCaptureFullscreen = currentDestination?.hasRoute<AppRoute.CaptureStudio>() == true
+  val isSecurityVaultFullscreen = currentDestination?.hasRoute<AppRoute.SecurityVault>() == true
+  val hideChrome = isPlayerFullscreen || isBrowserFullscreen || isEditorFullscreen || isAudioStudioFullscreen || isAutomationFullscreen || isDoctorFullscreen || isCaptureFullscreen || isSecurityVaultFullscreen
 
   val navigateTop: (AppRoute) -> Unit = { route ->
     navController.navigate(route) {
@@ -542,6 +721,13 @@ private fun VidehatakAppShell(
               onOpenVideoDoctor = { tab ->
                 navController.navigate(AppRoute.VideoDoctor(initialTab = tab))
               },
+              onOpenCaptureStudio = { tab ->
+                ensureNotificationPermission()
+                navController.navigate(AppRoute.CaptureStudio(initialTab = tab))
+              },
+              onOpenSecurityVault = { tab ->
+                navController.navigate(AppRoute.SecurityVault(initialTab = tab))
+              },
               onOpenProjectInEditor = { proj ->
                 navController.navigate(AppRoute.VideoEditor(projectId = proj.id, initialTitle = proj.title))
               },
@@ -638,6 +824,54 @@ private fun VidehatakAppShell(
               onHammingThresholdChange = studioVm::setDHashHammingThreshold,
               onAutoComputeHashesChange = studioVm::setAutoComputeHashes,
               onPreferredQualityChange = studioVm::setPreferredQuality,
+              onLanguageChange = { lang ->
+                studioVm.setAppLanguage(lang)
+                context.getSharedPreferences("videhatak_locale", Context.MODE_PRIVATE)
+                  .edit()
+                  .putString("app_language", lang)
+                  .apply()
+                (context as? Activity)?.recreate()
+              },
+              onExportDefaultsChange = studioVm::setDefaultExportPreferences,
+              onThermalAndChargingChange = studioVm::setThermalAndBatteryGuard,
+              onToggleFloatingToolbox = { enable ->
+                if (enable) {
+                  if (Settings.canDrawOverlays(context)) {
+                    ensureNotificationPermission()
+                    studioVm.setFloatingToolboxEnabled(true)
+                    FloatingToolboxService.start(context)
+                  } else {
+                    val overlayIntent =
+                      Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}"),
+                      )
+                    context.startActivity(overlayIntent)
+                  }
+                } else {
+                  studioVm.setFloatingToolboxEnabled(false)
+                  FloatingToolboxService.stop(context)
+                }
+              },
+              onSaveNetworkPrefs = { wifi, doh, host, port ->
+                studioVm.updateQuickNetworkPrefs(wifi, doh, host, port)
+              },
+              onOpenSecurityVault = { tab ->
+                navController.navigate(AppRoute.SecurityVault(initialTab = tab))
+              },
+            )
+          }
+
+          composable<AppRoute.SecurityVault> { backStack ->
+            val args = backStack.toRoute<AppRoute.SecurityVault>()
+            SecurityVaultAndBackupScreen(
+              viewModel = securityVm,
+              initialTab = args.initialTab,
+              onPlayVaultVideo = { uri, title ->
+                navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+              },
+              onUpdateThermalAndCharging = studioVm::setThermalAndBatteryGuard,
+              onBack = { navController.popBackStack() },
             )
           }
 
@@ -647,7 +881,17 @@ private fun VidehatakAppShell(
               viewModel = playerVm,
               initialUri = args.uriString,
               initialTitle = args.title,
-              onBack = { navController.popBackStack() },
+              onSendToEditor = { uri, title ->
+                navController.navigate(
+                  AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
+                )
+              },
+              onBack = {
+                if (args.uriString.contains("vault_play")) {
+                  PrivateVaultEngine.clearDecryptedPlaybackCache(context)
+                }
+                navController.popBackStack()
+              },
             )
           }
 
@@ -724,6 +968,11 @@ private fun VidehatakAppShell(
               onDeleteDownload = downloadsVm::deleteDownloadRecord,
               onPlayDownloadedFile = { uri, title ->
                 navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+              },
+              onEditDownloadedFile = { uri, title ->
+                navController.navigate(
+                  AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
+                )
               },
               onDeleteClipboardItem = downloadsVm::deleteClipboardHistoryItem,
               onClearClipboardHistory = downloadsVm::clearClipboardHistory,
@@ -810,6 +1059,23 @@ private fun VidehatakAppShell(
             val args = backStack.toRoute<AppRoute.VideoDoctor>()
             VideoDoctorScreen(
               viewModel = doctorVm,
+              initialTab = args.initialTab,
+              onPlayVideo = { uri, title ->
+                navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+              },
+              onSendVideoToEditor = { uri, title ->
+                navController.navigate(
+                  AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
+                )
+              },
+              onBack = { navController.popBackStack() },
+            )
+          }
+
+          composable<AppRoute.CaptureStudio> { backStack ->
+            val args = backStack.toRoute<AppRoute.CaptureStudio>()
+            CaptureStudioScreen(
+              viewModel = captureVm,
               initialTab = args.initialTab,
               onPlayVideo = { uri, title ->
                 navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))

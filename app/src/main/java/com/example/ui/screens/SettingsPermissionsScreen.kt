@@ -67,6 +67,12 @@ fun SettingsPermissionsScreen(
   onHammingThresholdChange: (Int) -> Unit,
   onAutoComputeHashesChange: (Boolean) -> Unit,
   onPreferredQualityChange: (String) -> Unit,
+  onLanguageChange: (String) -> Unit = {},
+  onExportDefaultsChange: (fps: Int, bitrateMbps: Int, hdrToSdr: Boolean) -> Unit = { _, _, _ -> },
+  onThermalAndChargingChange: (thermalEnabled: Boolean, requireCharging: Boolean) -> Unit = { _, _ -> },
+  onToggleFloatingToolbox: (Boolean) -> Unit = {},
+  onSaveNetworkPrefs: (wifiOnly: Boolean, dnsOverHttps: Boolean, proxyHost: String, proxyPort: Int) -> Unit = { _, _, _, _ -> },
+  onOpenSecurityVault: (Int) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -77,9 +83,13 @@ fun SettingsPermissionsScreen(
     ) {
       item {
         SectionHeader(
-          title = "الإعدادات والأذونات ومجلد الحفظ",
-          subtitle = "تخصيص المظهر، إعدادات DataStore، والوصول الحديث للوسائط (Android 13–15)",
+          title = "الإعدادات الشاملة والأمان وإدارة التخزين",
+          subtitle = "المظهر واللغة، التصدير الافتراضي، البروكسي، الخزنة الخاصة، التنظيف والنسخ الاحتياطي",
         )
+      }
+
+      item {
+        SecurityVaultAndToolsEntryCard(onOpenSecurityVault = onOpenSecurityVault)
       }
 
       // Theme selector
@@ -106,6 +116,29 @@ fun SettingsPermissionsScreen(
             }
           }
         }
+      }
+
+      item {
+        LanguageAndExportDefaultsCard(
+          settings = settings,
+          onLanguageChange = onLanguageChange,
+          onExportDefaultsChange = onExportDefaultsChange,
+        )
+      }
+
+      item {
+        ThermalAndFloatingToolboxCard(
+          settings = settings,
+          onThermalAndChargingChange = onThermalAndChargingChange,
+          onToggleFloatingToolbox = onToggleFloatingToolbox,
+        )
+      }
+
+      item {
+        ProxyAndNetworkQuickCard(
+          settings = settings,
+          onSaveNetworkPrefs = onSaveNetworkPrefs,
+        )
       }
 
       // SAF Save Folder

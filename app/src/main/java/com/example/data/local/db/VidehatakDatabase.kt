@@ -38,7 +38,7 @@ import com.example.data.local.db.entity.VideoBookmarkEntity
     TaskLogEntity::class,
     PlaybackProgressEntity::class,
   ],
-  version = 4,
+  version = 5,
   exportSchema = false,
 )
 abstract class VidehatakDatabase : RoomDatabase() {

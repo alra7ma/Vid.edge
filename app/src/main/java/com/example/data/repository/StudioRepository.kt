@@ -8,6 +8,7 @@ import com.example.data.local.db.entity.PersonalTemplateEntity
 import com.example.data.local.db.entity.PlaylistSubscriptionEntity
 import com.example.data.local.db.entity.ProjectEntity
 import com.example.data.local.db.entity.TaskLogEntity
+import com.example.data.local.db.entity.TeleprompterSceneEntity
 import com.example.data.local.db.entity.TeleprompterScriptEntity
 import com.example.data.local.db.entity.VaultItemEntity
 import com.example.data.local.db.entity.VideoBookmarkEntity
@@ -65,5 +66,26 @@ class StudioRepository(
         status = "SUCCESS",
       )
     )
+  }
+
+  fun observeScenesForScript(scriptId: Long): Flow<List<TeleprompterSceneEntity>> =
+    studioDao.observeScenesForScript(scriptId)
+
+  suspend fun saveScript(script: TeleprompterScriptEntity): Long =
+    studioDao.upsertScript(script.copy(updatedAt = System.currentTimeMillis()))
+
+  suspend fun deleteScript(scriptId: Long) {
+    studioDao.deleteScript(scriptId)
+  }
+
+  suspend fun saveScene(scene: TeleprompterSceneEntity): Long =
+    studioDao.upsertScene(scene)
+
+  suspend fun deleteScene(sceneId: Long) {
+    studioDao.deleteScene(sceneId)
+  }
+
+  suspend fun recordSceneTake(sceneId: Long, takeUri: String) {
+    studioDao.updateSceneTake(sceneId, takeUri)
   }
 }

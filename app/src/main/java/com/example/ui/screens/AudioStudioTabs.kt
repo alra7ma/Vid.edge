@@ -206,7 +206,7 @@ fun AudioConvertAndCutTab(
           ) {
             Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             TechnicalBadge(text = Formatters.formatDuration(item.buffer.durationMs))
-            IconButton(onClick = { onRemoveMergeItem(item.id) }, modifier = Modifier.size(30.dp)) {
+            IconButton(onClick = { onRemoveMergeItem(item.id) }, modifier = Modifier.size(48.dp)) {
               Icon(Icons.Default.DeleteOutline, contentDescription = "إزالة")
             }
           }

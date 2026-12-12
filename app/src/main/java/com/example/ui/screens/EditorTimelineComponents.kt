@@ -170,6 +170,9 @@ fun EditorPreviewViewport(
             update = { view ->
               if (view.player !== player) view.player = player
             },
+            onRelease = { view ->
+              view.player = null
+            },
             modifier = Modifier.fillMaxSize(),
           )
 
@@ -352,13 +355,13 @@ fun EditorPreviewViewport(
         useMonospace = true,
       )
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        IconButton(onClick = { onSeekRelativeMs(-1000L) }, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = { onSeekRelativeMs(-1000L) }, modifier = Modifier.size(48.dp)) {
           Icon(Icons.Default.FastRewind, contentDescription = "رجوع 1ث", tint = Color.White, modifier = Modifier.size(20.dp))
         }
         Surface(
           color = MaterialTheme.colorScheme.primary,
-          shape = RoundedCornerShape(20.dp),
-          modifier = Modifier.size(40.dp).clickable(onClick = onTogglePlay).testTag("editor_play_pause_btn"),
+          shape = RoundedCornerShape(24.dp),
+          modifier = Modifier.size(48.dp).clickable(onClick = onTogglePlay).testTag("editor_play_pause_btn"),
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -368,7 +371,7 @@ fun EditorPreviewViewport(
             )
           }
         }
-        IconButton(onClick = { onSeekRelativeMs(1000L) }, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = { onSeekRelativeMs(1000L) }, modifier = Modifier.size(48.dp)) {
           Icon(Icons.Default.FastForward, contentDescription = "تقديم 1ث", tint = Color.White, modifier = Modifier.size(20.dp))
         }
       }
@@ -482,16 +485,16 @@ fun MultiTrackTimelinePanel(
         }
       }
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        IconButton(onClick = { onZoomChange(0.8f) }, modifier = Modifier.size(30.dp)) {
-          Icon(Icons.Default.ZoomOut, contentDescription = "تصغير الخط الزمني", tint = Color(0xFF94A3B8), modifier = Modifier.size(18.dp))
+        IconButton(onClick = { onZoomChange(0.8f) }, modifier = Modifier.size(48.dp)) {
+          Icon(Icons.Default.ZoomOut, contentDescription = "تصغير الخط الزمني", tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
         }
         LtrTechnicalText(
           text = "${(zoomScale * 100).roundToInt()}%",
           style = MaterialTheme.typography.labelSmall,
           color = Color(0xFFCBD5E1),
         )
-        IconButton(onClick = { onZoomChange(1.25f) }, modifier = Modifier.size(30.dp)) {
-          Icon(Icons.Default.ZoomIn, contentDescription = "تكبير الخط الزمني", tint = Color(0xFF94A3B8), modifier = Modifier.size(18.dp))
+        IconButton(onClick = { onZoomChange(1.25f) }, modifier = Modifier.size(48.dp)) {
+          Icon(Icons.Default.ZoomIn, contentDescription = "تكبير الخط الزمني", tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp))
         }
       }
     }
@@ -548,7 +551,7 @@ fun MultiTrackTimelinePanel(
                 Text(
                   text = "+ اضغط V2 لإضافة طبقة أو فيديو B-Roll",
                   style = MaterialTheme.typography.labelSmall,
-                  color = Color(0xFF64748B),
+                  color = Color(0xFF94A3B8),
                   modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp).clickable(onClick = onAddOverlayClip),
                 )
               } else {
@@ -573,7 +576,7 @@ fun MultiTrackTimelinePanel(
                 Text(
                   text = "+ اضغط A1 لإضافة موسيقى أو تعليق صوتي",
                   style = MaterialTheme.typography.labelSmall,
-                  color = Color(0xFF64748B),
+                  color = Color(0xFF94A3B8),
                   modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp).clickable(onClick = onAddAudioClip),
                 )
               } else {

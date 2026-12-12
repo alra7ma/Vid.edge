@@ -730,6 +730,7 @@ class AutomationStudioViewModel(
   }
 
   fun enqueueBatchWorker(kind: BatchJobKind) {
+    if (!com.example.domain.util.GlobalActionDebouncer.instance.allow("batch_enqueue_${kind.name}")) return
     val uris =
       batchTargetUris.value.ifEmpty {
         targetVideoProbe.value?.let { listOf(it.uriString) } ?: emptyList()
@@ -740,6 +741,14 @@ class AutomationStudioViewModel(
     }
     if (kind == BatchJobKind.INTRO_OUTRO_STAMP && introUri.value.isNullOrBlank() && outroUri.value.isNullOrBlank()) {
       statusMessage.value = "اختر فيديو المقدمة أو الخاتمة أولاً"
+      return
+    }
+    val estInputBytes =
+      uris.sumOf { com.example.domain.util.StoragePreflightGuard.estimateMediaUriBytes(ctx, it) }
+        .coerceAtLeast(25L * 1024L * 1024L)
+    val space = com.example.domain.util.StoragePreflightGuard.checkStorageForTask(ctx, estInputBytes)
+    if (!space.hasEnoughSpace) {
+      statusMessage.value = space.messageAr
       return
     }
     viewModelScope.launch {
@@ -757,8 +766,17 @@ class AutomationStudioViewModel(
           aspectRatios = multiAspectSelection.value.toList(),
           saveFolderUri = settings.saveFolderUri,
         )
-      BatchAutomationWorker.enqueue(ctx, payload)
-      statusMessage.value = "تمت جدولة «${kind.labelAr}» في WorkManager (${uris.size} ملف)"
+      BatchAutomationWorker.enqueue(
+        context = ctx,
+        payload = payload,
+        requiresCharging = settings.requireChargingForHeavyExports,
+      )
+      statusMessage.value =
+        if (settings.requireChargingForHeavyExports) {
+          "تمت جدولة «${kind.labelAr}» وستبدأ تلقائياً عند توصيل الشاحن (${uris.size} ملف)"
+        } else {
+          "تمت جدولة «${kind.labelAr}» في WorkManager (${uris.size} ملف)"
+        }
     }
   }
 
@@ -770,6 +788,12 @@ class AutomationStudioViewModel(
     taskTitle: String,
     block: suspend (saveFolderUri: String?) -> PersistedAutomationOutput?,
   ) {
+    if (isBusy.value || !com.example.domain.util.GlobalActionDebouncer.instance.allow("auto_job_$taskTitle")) return
+    val space = com.example.domain.util.StoragePreflightGuard.checkStorageForTask(ctx, 25L * 1024L * 1024L)
+    if (!space.hasEnoughSpace) {
+      statusMessage.value = space.messageAr
+      return
+    }
     viewModelScope.launch {
       val t0 = System.currentTimeMillis()
       isBusy.value = true
@@ -795,6 +819,12 @@ class AutomationStudioViewModel(
     taskTitle: String,
     block: suspend (saveFolderUri: String?) -> List<PersistedAutomationOutput>,
   ) {
+    if (isBusy.value || !com.example.domain.util.GlobalActionDebouncer.instance.allow("auto_multi_$taskTitle")) return
+    val space = com.example.domain.util.StoragePreflightGuard.checkStorageForTask(ctx, 40L * 1024L * 1024L)
+    if (!space.hasEnoughSpace) {
+      statusMessage.value = space.messageAr
+      return
+    }
     viewModelScope.launch {
       val t0 = System.currentTimeMillis()
       isBusy.value = true

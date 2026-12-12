@@ -85,6 +85,7 @@ import com.example.domain.util.Formatters
 import com.example.editor.EditMode
 import com.example.editor.TimelineEngine
 import com.example.editor.TrackType
+import com.example.security.ExportSafetyLevel
 import com.example.ui.components.TechnicalBadge
 import com.example.ui.viewmodel.VideoEditorViewModel
 
@@ -179,7 +180,7 @@ fun VideoEditorScreen(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("editor_back_btn")) {
           Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -203,31 +204,31 @@ fun VideoEditorScreen(
         IconButton(
           onClick = viewModel::undo,
           enabled = state.canUndo,
-          modifier = Modifier.size(36.dp).testTag("editor_undo_btn"),
+          modifier = Modifier.size(48.dp).testTag("editor_undo_btn"),
         ) {
           Icon(
             Icons.AutoMirrored.Filled.Undo,
             contentDescription = "تراجع",
-            tint = if (state.canUndo) Color.White else Color(0xFF475569),
+            tint = if (state.canUndo) Color.White else Color(0xFF64748B),
             modifier = Modifier.size(20.dp),
           )
         }
         IconButton(
           onClick = viewModel::redo,
           enabled = state.canRedo,
-          modifier = Modifier.size(36.dp).testTag("editor_redo_btn"),
+          modifier = Modifier.size(48.dp).testTag("editor_redo_btn"),
         ) {
           Icon(
             Icons.AutoMirrored.Filled.Redo,
             contentDescription = "إعادة",
-            tint = if (state.canRedo) Color.White else Color(0xFF475569),
+            tint = if (state.canRedo) Color.White else Color(0xFF64748B),
             modifier = Modifier.size(20.dp),
           )
         }
         Button(
           onClick = { activeSheet = ActiveEditorSheet.TEMPLATES_EXPORT },
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-          modifier = Modifier.height(34.dp).testTag("editor_export_sheet_btn"),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+          modifier = Modifier.testTag("editor_export_sheet_btn"),
         ) {
           Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(Modifier.width(4.dp))
@@ -777,7 +778,7 @@ fun VideoEditorScreen(
         onImportBundleZip = {
           bundleImporter.launch(arrayOf("application/zip", "application/json", "*/*"))
         },
-        onStartExport = viewModel::exportProjectVideo,
+        onStartExport = { viewModel.exportProjectVideo() },
         onPlayExportedVideo = { uri, title ->
           activeSheet = ActiveEditorSheet.NONE
           onPlayExportedVideo(uri, title)
@@ -887,6 +888,49 @@ fun VideoEditorScreen(
             }
           ) { Text("المحدد فقط") }
           TextButton(onClick = { showPasteAllDialog = false }) { Text("إلغاء") }
+        }
+      },
+    )
+  }
+
+  state.exportGuardDecision?.let { guard ->
+    val isBlocked = guard.level == ExportSafetyLevel.BLOCKED_REQUIRES_CHARGING
+    AlertDialog(
+      onDismissRequest = viewModel::dismissExportGuard,
+      title = { Text(guard.headlineAr) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(guard.detailAr, style = MaterialTheme.typography.bodyMedium)
+          Text(
+            text =
+              "البطارية: ${guard.snapshot.batteryPercent}% · الحالة: ${
+                if (guard.snapshot.isCharging) "قيد الشحن" else "غير متصل بالشاحن"
+              } · الحرارة: ${guard.snapshot.thermalStatusLabelAr}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      },
+      confirmButton = {
+        if (!isBlocked) {
+          Button(
+            onClick = viewModel::confirmExportDespiteGuard,
+            modifier = Modifier.testTag("export_guard_continue_btn"),
+          ) {
+            Text("متابعة التصدير رغم التحذير")
+          }
+        } else {
+          Button(
+            onClick = viewModel::dismissExportGuard,
+            modifier = Modifier.testTag("export_guard_ok_btn"),
+          ) {
+            Text("حسناً")
+          }
+        }
+      },
+      dismissButton = {
+        if (!isBlocked) {
+          TextButton(onClick = viewModel::dismissExportGuard) { Text("إلغاء") }
         }
       },
     )

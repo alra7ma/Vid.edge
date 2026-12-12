@@ -533,7 +533,11 @@ object DownloadWorkCoordinator {
     }
 
     val req = builder.build()
-    WorkManager.getInstance(context).enqueue(req)
+    WorkManager.getInstance(context).enqueueUniqueWork(
+      "videhatak_dl_rec_$recordId",
+      androidx.work.ExistingWorkPolicy.KEEP,
+      req,
+    )
     return req.id
   }
 

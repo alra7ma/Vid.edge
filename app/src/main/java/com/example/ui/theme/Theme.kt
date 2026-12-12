@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.ThemeMode
+import java.util.Locale
 
 private val VidehatakDarkScheme =
   darkColorScheme(
@@ -89,6 +90,7 @@ val VidehatakShapes =
 @Composable
 fun VidehatakTheme(
   themeMode: ThemeMode = ThemeMode.DARK,
+  appLanguage: String = "ar",
   content: @Composable () -> Unit,
 ) {
   val useDark =
@@ -99,8 +101,14 @@ fun VidehatakTheme(
     }
 
   val colorScheme = if (useDark) VidehatakDarkScheme else VidehatakLightScheme
+  val layoutDir =
+    when (appLanguage) {
+      "en" -> LayoutDirection.Ltr
+      "ar" -> LayoutDirection.Rtl
+      else -> if (Locale.getDefault().language.equals("ar", ignoreCase = true)) LayoutDirection.Rtl else LayoutDirection.Ltr
+    }
 
-  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+  CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = VidehatakTypography,

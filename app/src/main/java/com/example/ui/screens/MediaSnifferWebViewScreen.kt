@@ -425,8 +425,14 @@ fun MediaSnifferWebViewScreen(
 
   DisposableEffect(Unit) {
     onDispose {
-      webViewRef?.stopLoading()
-      webViewRef?.destroy()
+      webViewRef?.let { wv ->
+        runCatching {
+          wv.stopLoading()
+          wv.removeJavascriptInterface("VidehatakSniffer")
+          wv.destroy()
+        }
+      }
+      webViewRef = null
     }
   }
 

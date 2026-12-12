@@ -118,11 +118,23 @@ interface StudioDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertScript(script: TeleprompterScriptEntity): Long
 
+  @Query("DELETE FROM teleprompter_scripts WHERE id = :scriptId")
+  suspend fun deleteScript(scriptId: Long)
+
   @Query("SELECT * FROM teleprompter_scenes WHERE scriptId = :scriptId ORDER BY sceneOrder ASC")
   fun observeScenesForScript(scriptId: Long): Flow<List<TeleprompterSceneEntity>>
 
+  @Query("SELECT * FROM teleprompter_scenes WHERE scriptId = :scriptId ORDER BY sceneOrder ASC")
+  suspend fun getScenesForScriptOnce(scriptId: Long): List<TeleprompterSceneEntity>
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertScene(scene: TeleprompterSceneEntity): Long
+
+  @Query("DELETE FROM teleprompter_scenes WHERE id = :sceneId")
+  suspend fun deleteScene(sceneId: Long)
+
+  @Query("UPDATE teleprompter_scenes SET recordedTakeUri = :uri, takeCount = takeCount + 1 WHERE id = :sceneId")
+  suspend fun updateSceneTake(sceneId: Long, uri: String)
 
   @Update
   suspend fun updateProject(project: ProjectEntity)

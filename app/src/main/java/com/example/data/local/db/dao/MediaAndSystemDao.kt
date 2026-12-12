@@ -68,8 +68,14 @@ interface MediaAndSystemDao {
   @Query("SELECT * FROM vault_items ORDER BY lockedAt DESC")
   fun observeVaultItems(): Flow<List<VaultItemEntity>>
 
+  @Query("SELECT * FROM vault_items ORDER BY lockedAt DESC")
+  suspend fun getVaultItemsSnapshot(): List<VaultItemEntity>
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertVaultItem(item: VaultItemEntity): Long
+
+  @Query("DELETE FROM vault_items WHERE id = :id")
+  suspend fun deleteVaultItem(id: Long)
 
   @Query("SELECT * FROM task_logs ORDER BY createdAt DESC LIMIT 100")
   fun observeTaskLogs(): Flow<List<TaskLogEntity>>

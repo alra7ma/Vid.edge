@@ -468,7 +468,7 @@ private fun AudioSpectrumAndWaveformCard(
         ) {
           IconButton(
             onClick = onTogglePlay,
-            modifier = Modifier.size(40.dp).background(Color(0xFFE5B95C), RoundedCornerShape(10.dp)).testTag("audio_play_pause_btn"),
+            modifier = Modifier.size(48.dp).background(Color(0xFFE5B95C), RoundedCornerShape(12.dp)).testTag("audio_play_pause_btn"),
           ) {
             Icon(
               imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

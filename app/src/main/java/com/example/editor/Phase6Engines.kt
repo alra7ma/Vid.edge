@@ -429,7 +429,7 @@ object AudioSyncEngine {
       }
     }
 
-    return (bestLag * stepMs) to bestCorr.coerceIn(0f, 1f)
+    return if (bestCorr <= 1e-4f) 0L to 0f else (bestLag * stepMs) to bestCorr.coerceIn(0f, 1f)
   }
 
   private fun zeroMeanNormalize(src: FloatArray): FloatArray {
