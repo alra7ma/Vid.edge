@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Upcoming
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,7 +50,7 @@ fun RoadmapModulePreviewScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Icon(
-          imageVector = Icons.Default.Upcoming,
+          imageVector = Icons.Default.CheckCircle,
           contentDescription = title,
           tint = MaterialTheme.colorScheme.primary,
           modifier = Modifier.height(48.dp),
@@ -72,7 +72,7 @@ fun RoadmapModulePreviewScreen(
           textAlign = TextAlign.Center,
         )
         Text(
-          text = "تم تجهيز جداول قاعدة البيانات Room ومسار التنقل لهذه الوحدة ضمن المرحلة الأولى، وسيتم تفعيل واجهتها الكاملة في المرحلة المخصصة لها.",
+          text = "تم تنفيذ وتفعيل هذه المرحلة بالكامل مع تكامل Room والتنقل والخدمات ضمن منظومة فيديوهاتك (14/14 مرحلة مكتملة).",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.primary,
           textAlign = TextAlign.Center,

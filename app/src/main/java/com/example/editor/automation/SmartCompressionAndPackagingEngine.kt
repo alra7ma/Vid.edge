@@ -417,8 +417,7 @@ object SmartCompressionAndPackagingEngine {
           if (sz < 0) break
           info.offset = 0; info.size = sz
           info.presentationTimeUs = vExt.sampleTime
-          @Suppress("DEPRECATION")
-          info.flags = vExt.sampleFlags
+          info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(vExt.sampleFlags)
           muxer.writeSampleData(mv, buf, info)
           if (!vExt.advance()) break
         }
@@ -431,8 +430,7 @@ object SmartCompressionAndPackagingEngine {
           if (videoMaxUs > 0L && pts > videoMaxUs) break
           info.offset = 0; info.size = sz
           info.presentationTimeUs = pts
-          @Suppress("DEPRECATION")
-          info.flags = directAudioExtractor.sampleFlags
+          info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(directAudioExtractor.sampleFlags)
           muxer.writeSampleData(ma, buf, info)
           if (!directAudioExtractor.advance()) break
         }
@@ -559,8 +557,7 @@ object SmartCompressionAndPackagingEngine {
           if (sz < 0) break
           info.offset = 0; info.size = sz
           info.presentationTimeUs = ext.sampleTime
-          @Suppress("DEPRECATION")
-          info.flags = ext.sampleFlags
+          info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
           muxer.writeSampleData(dstTrack, buf, info)
           if (!ext.advance()) break
         }
@@ -622,8 +619,7 @@ object SmartCompressionAndPackagingEngine {
         if (firstPtsV < 0L) firstPtsV = pts
         info.offset = 0; info.size = sz
         info.presentationTimeUs = (pts - firstPtsV).coerceAtLeast(0L)
-        @Suppress("DEPRECATION")
-        info.flags = ext.sampleFlags
+        info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
         muxer.writeSampleData(vDst, buf, info)
         if (!ext.advance()) break
       }
@@ -642,8 +638,7 @@ object SmartCompressionAndPackagingEngine {
             if (firstPtsA < 0L) firstPtsA = pts
             info.offset = 0; info.size = sz
             info.presentationTimeUs = (pts - firstPtsA).coerceAtLeast(0L)
-            @Suppress("DEPRECATION")
-            info.flags = ext.sampleFlags
+            info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
             muxer.writeSampleData(aDst, buf, info)
           }
           if (!ext.advance()) break

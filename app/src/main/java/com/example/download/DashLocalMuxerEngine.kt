@@ -114,8 +114,7 @@ object DashLocalMuxerEngine {
       val pts = extractor.sampleTime
       if (pts < 0L) break
       info.presentationTimeUs = pts
-      @Suppress("DEPRECATION")
-      info.flags = extractor.sampleFlags
+      info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(extractor.sampleFlags)
       muxer.writeSampleData(dstTrack, buffer, info)
       if (!extractor.advance()) break
     }

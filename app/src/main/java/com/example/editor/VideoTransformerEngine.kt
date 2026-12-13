@@ -681,7 +681,7 @@ object VideoTransformerEngine {
                 info.offset = 0
                 info.size = size
                 info.presentationTimeUs = videoPtsOffsetUs + relPts
-                info.flags = extractor.sampleFlags
+                info.flags = mapExtractorFlagsToCodecFlags(extractor.sampleFlags)
                 muxer.writeSampleData(muxVideoTrack, buffer, info)
               }
               extractor.advance()
@@ -705,7 +705,7 @@ object VideoTransformerEngine {
                   info.offset = 0
                   info.size = size
                   info.presentationTimeUs = audioPtsOffsetUs + relPts
-                  info.flags = extractor.sampleFlags
+                  info.flags = mapExtractorFlagsToCodecFlags(extractor.sampleFlags)
                   muxer.writeSampleData(muxAudioTrack, buffer, info)
                 }
                 extractor.advance()

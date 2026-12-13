@@ -353,8 +353,7 @@ object VideoDoctorAnalysisEngine {
           if (pts >= lastVideoPts) {
             info.offset = 0; info.size = sz
             info.presentationTimeUs = pts
-            @Suppress("DEPRECATION")
-            info.flags = ext.sampleFlags
+            info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
             muxer.writeSampleData(videoDst, buf, info)
             lastVideoPts = pts
           }
@@ -373,8 +372,7 @@ object VideoDoctorAnalysisEngine {
           if (shiftedPts >= 0L && shiftedPts > lastAudioPts) {
             info.offset = 0; info.size = sz
             info.presentationTimeUs = shiftedPts
-            @Suppress("DEPRECATION")
-            info.flags = ext.sampleFlags
+            info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
             muxer.writeSampleData(audioDst, buf, info)
             lastAudioPts = shiftedPts
           }
@@ -437,8 +435,7 @@ object VideoDoctorAnalysisEngine {
         if (dstIdx != null && pts >= (lastPts[srcIdx] ?: -1L)) {
           info.offset = 0; info.size = sz
           info.presentationTimeUs = pts
-          @Suppress("DEPRECATION")
-          info.flags = ext.sampleFlags
+          info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
           muxer.writeSampleData(dstIdx, buf, info)
           lastPts[srcIdx] = pts
         }

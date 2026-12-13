@@ -184,7 +184,7 @@ class LocalWifiHttpServer(
       sendTextResponse(output, 400, "application/json", """{"ok":false,"error":"empty body"}""")
       return
     }
-    val safeName = rawFileName.replace(Regex("[^a-zA-Z0-9._\\u0600-\\u06FF-]"), "_")
+    val safeName = sanitizeUploadFileName(rawFileName)
     val saveFolder = settingsRepository.settingsFlow.first().saveFolderUri
     val tempFile = File(context.cacheDir, "wifi_up_${System.currentTimeMillis()}_$safeName")
 
@@ -229,12 +229,18 @@ class LocalWifiHttpServer(
         bytesProcessed = contentLength,
       )
     )
-    sendTextResponse(output, 200, "application/json; charset=utf-8", """{"ok":true,"name":"$safeName"}""")
+    val responseJson = JSONObject().put("ok", true).put("name", safeName).toString()
+    sendTextResponse(output, 200, "application/json; charset=utf-8", responseJson)
   }
 
   private fun moveToAppUploads(tempFile: File, safeName: String): Uri {
     val uploadsDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "wifi_uploads").apply { mkdirs() }
     val dest = File(uploadsDir, safeName)
+    val uploadsCanonical = uploadsDir.canonicalPath
+    val destCanonical = dest.canonicalPath
+    require(destCanonical.startsWith(uploadsCanonical + File.separator)) {
+      "Invalid destination path outside uploads directory"
+    }
     tempFile.copyTo(dest, overwrite = true)
     tempFile.delete()
     return Uri.fromFile(dest)
@@ -438,7 +444,7 @@ class LocalWifiHttpServer(
         "<p style='color:#94a3b8'>طابور التنزيلات عن بُعد فارغ.</p>"
       } else {
         downloads.take(10).joinToString("\n") { dl ->
-          "<div class='qitem'><span>${escapeHtml(dl.title)} (${dl.qualityLabel})</span><span class='badge'>${dl.status}</span></div>"
+          "<div class='qitem'><span>${escapeHtml(dl.title)} (${escapeHtml(dl.qualityLabel)})</span><span class='badge'>${escapeHtml(dl.status)}</span></div>"
         }
       }
 
@@ -525,4 +531,22 @@ class LocalWifiHttpServer(
       .replace("<", "&lt;")
       .replace(">", "&gt;")
       .replace("\"", "&quot;")
+      .replace("'", "&#39;")
+
+  companion object {
+    internal fun sanitizeUploadFileName(rawFileName: String): String {
+      val baseName = rawFileName.substringAfterLast('/').substringAfterLast('\\')
+      val cleaned =
+        baseName
+          .replace(Regex("[^a-zA-Z0-9._\\u0600-\\u06FF-]"), "_")
+          .replace(Regex("\\.{2,}"), ".")
+          .trim('.', ' ', '_')
+          .take(120)
+      return if (cleaned.isBlank() || cleaned.none { it.isLetterOrDigit() }) {
+        "upload_${System.currentTimeMillis()}.mp4"
+      } else {
+        cleaned
+      }
+    }
+  }
 }

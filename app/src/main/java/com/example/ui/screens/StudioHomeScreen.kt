@@ -466,7 +466,7 @@ fun StudioHomeScreen(
                   style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                  text = "أنشئ مسودة مشروع فيديو لتجهيزها للمراحل القادمة من المونتاج.",
+                  text = "أنشئ مسودة مشروع فيديو لبدء المونتاج متعدد المسارات فوراً.",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -495,8 +495,8 @@ fun StudioHomeScreen(
 
       item {
         SectionHeader(
-          title = "خارطة استوديو فيديوهاتك (14 مرحلة)",
-          subtitle = "اضغط على أي وحدة لمعاينة تفاصيل المراحل القادمة",
+          title = "خارطة استوديو فيديوهاتك (14/14 مرحلة مكتملة)",
+          subtitle = "جميع المراحل مفعّلة بالكامل — اضغط لمعاينة تفاصيل أي مرحلة",
         )
       }
 
@@ -504,7 +504,7 @@ fun StudioHomeScreen(
         LazyRow(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          items(VidehatakRoadmap.phases.drop(1), key = { it.phaseNumber }) { phase ->
+          items(VidehatakRoadmap.phases, key = { it.phaseNumber }) { phase ->
             RoadmapPreviewCard(
               phase = phase,
               onClick = { onOpenRoadmapModule(phase) },
@@ -583,7 +583,7 @@ private fun StudioHeroBanner(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
-            text = "PHASE 13/14 · PERFORMANCE, ACCESSIBILITY & STABILITY",
+            text = "PHASE 14/14 · PRODUCTION READY & AUDITED",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
           )
@@ -769,11 +769,24 @@ private fun RoadmapPreviewCard(
       modifier = Modifier.padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      TechnicalBadge(
-        text = "المرحلة ${Formatters.wrapLtr("${phase.phaseNumber}/14")}",
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        TechnicalBadge(
+          text = "المرحلة ${Formatters.wrapLtr("${phase.phaseNumber}/14")}",
+          containerColor = MaterialTheme.colorScheme.secondaryContainer,
+          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+        if (phase.isCompleted) {
+          TechnicalBadge(
+            text = "مكتملة ✓",
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          )
+        }
+      }
       Text(
         text = phase.title,
         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

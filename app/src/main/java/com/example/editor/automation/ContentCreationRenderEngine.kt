@@ -916,8 +916,7 @@ object ContentCreationRenderEngine {
         if (sz < 0) break
         info.offset = 0; info.size = sz
         info.presentationTimeUs = vExt.sampleTime
-        @Suppress("DEPRECATION")
-        info.flags = vExt.sampleFlags
+        info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(vExt.sampleFlags)
         muxer.writeSampleData(mv, buf, info)
         if (!vExt.advance()) break
       }
@@ -928,8 +927,7 @@ object ContentCreationRenderEngine {
           if (sz < 0) break
           info.offset = 0; info.size = sz
           info.presentationTimeUs = aExt.sampleTime
-          @Suppress("DEPRECATION")
-          info.flags = aExt.sampleFlags
+          info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(aExt.sampleFlags)
           muxer.writeSampleData(ma, buf, info)
           if (!aExt.advance()) break
         }

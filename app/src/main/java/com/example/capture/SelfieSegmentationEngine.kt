@@ -390,8 +390,7 @@ object SelfieSegmentationEngine {
         if (sz < 0) break
         info.offset = 0; info.size = sz
         info.presentationTimeUs = vExt.sampleTime.coerceAtLeast(0L)
-        @Suppress("DEPRECATION")
-        info.flags = vExt.sampleFlags
+        info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(vExt.sampleFlags)
         muxer.writeSampleData(dstV, buf, info)
         maxVideoPts = max(maxVideoPts, info.presentationTimeUs)
         if (!vExt.advance()) break
@@ -405,8 +404,7 @@ object SelfieSegmentationEngine {
         if (t > maxVideoPts + 100_000L) break
         info.offset = 0; info.size = sz
         info.presentationTimeUs = t
-        @Suppress("DEPRECATION")
-        info.flags = aExt.sampleFlags
+        info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(aExt.sampleFlags)
         muxer.writeSampleData(dstA, buf, info)
         if (!aExt.advance()) break
       }

@@ -284,8 +284,7 @@ object DigitalClapperAndReactionEngine {
                 val pts = ext.sampleTime.coerceAtLeast(0L)
                 info.offset = 0; info.size = sz
                 info.presentationTimeUs = videoPtsOffset + pts
-                @Suppress("DEPRECATION")
-                info.flags = ext.sampleFlags
+                info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
                 muxer.writeSampleData(dstV, buf, info)
                 maxV = max(maxV, pts)
                 if (!ext.advance()) break
@@ -301,8 +300,7 @@ object DigitalClapperAndReactionEngine {
                 val pts = ext.sampleTime.coerceAtLeast(0L)
                 info.offset = 0; info.size = sz
                 info.presentationTimeUs = audioPtsOffset + pts
-                @Suppress("DEPRECATION")
-                info.flags = ext.sampleFlags
+                info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(ext.sampleFlags)
                 muxer.writeSampleData(dstA, buf, info)
                 maxA = max(maxA, pts)
                 if (!ext.advance()) break

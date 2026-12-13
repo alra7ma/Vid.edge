@@ -28,7 +28,6 @@ import kotlinx.coroutines.launch
  * Reads the persisted wallpaper video URI from SettingsRepository, renders directly onto the
  * SurfaceHolder, pauses automatically when hidden to save battery, and loops seamlessly.
  */
-@UnstableApi
 class VidehatakLiveWallpaperService : WallpaperService() {
 
   override fun onCreateEngine(): Engine = VideoWallpaperEngine()
@@ -53,6 +52,7 @@ class VidehatakLiveWallpaperService : WallpaperService() {
     }
   }
 
+  @androidx.annotation.OptIn(UnstableApi::class)
   private inner class VideoWallpaperEngine : Engine() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var player: ExoPlayer? = null

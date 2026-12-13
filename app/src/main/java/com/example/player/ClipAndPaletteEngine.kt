@@ -152,8 +152,7 @@ object ClipAndPaletteEngine {
           val dstIndex = indexMap[trackIndex]
           if (dstIndex != null && sampleTimeUs >= safeStartUs) {
             bufferInfo.presentationTimeUs = sampleTimeUs - safeStartUs
-            @Suppress("DEPRECATION")
-            bufferInfo.flags = extractor.sampleFlags
+            bufferInfo.flags = com.example.editor.mapExtractorFlagsToCodecFlags(extractor.sampleFlags)
             muxer.writeSampleData(dstIndex, buffer, bufferInfo)
           }
           extractor.advance()

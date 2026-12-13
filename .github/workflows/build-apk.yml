@@ -77,6 +77,19 @@ jobs:
       - name: Run Unit & Robolectric Tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Upload Lint Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: videhatak-lint-report-v1.0.${{ github.run_number }}
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          retention-days: 14
+
       - name: Build Signed Release APK (with Upload Keystore)
         if: steps.signing.outputs.mode == 'release'
         env:
@@ -104,3 +117,13 @@ jobs:
           name: videhatak-debug-v1.0.${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
+
+      - name: Publish Build Summary
+        run: |
+          {
+            echo "### Videhatak APK Build Summary"
+            echo "- **Application ID:** \`com.aistudio.videhatak.kxmpzq\`"
+            echo "- **Version:** \`1.0.${{ github.run_number }}\` (\`versionCode=${{ github.run_number }}\`)"
+            echo "- **Signing Mode:** \`${{ steps.signing.outputs.mode }}\`"
+            echo "- **Upgrade Behavior:** Consistent keystore + incrementing versionCode allows seamless in-place updates without uninstalling."
+          } >> "$GITHUB_STEP_SUMMARY"

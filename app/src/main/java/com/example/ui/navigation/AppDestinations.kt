@@ -114,6 +114,11 @@ object VidehatakRoadmap {
         "LruCache + Bitmap Pool، فحص المساحة قبل المهام، منع التكرار وWorkManager Unique Queue، تنظيف تسريبات الكاميرا والمشغل وWebView، تدقيق RTL ومناطق اللمس 48dp، SavedStateHandle، Deep Links وShare Sheet، واختبارات Compose UI",
         isCompleted = true,
       ),
-      RoadmapPhaseInfo(14, "الصقل النهائي والأداء", "تحسين استهلاك البطارية، الاختبارات الشاملة وإصدار الإنتاج"),
+      RoadmapPhaseInfo(
+        14,
+        "التدقيق النهائي والأمان والإنتاج",
+        "تدقيق FileProvider وBackup والاعتماديات، فحص Manifest والمسارات، تفعيل Android Lint في CI/CD، والتوثيق الختامي لاكتمال 14/14 مرحلة",
+        isCompleted = true,
+      ),
     )
 }

@@ -1049,7 +1049,7 @@ object AudioCreativeGenerators {
         info.offset = 0
         info.size = size
         info.presentationTimeUs = vExt.sampleTime
-        info.flags = vExt.sampleFlags
+        info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(vExt.sampleFlags)
         muxer.writeSampleData(mv, buf, info)
         vExt.advance()
       }
@@ -1062,7 +1062,7 @@ object AudioCreativeGenerators {
           info.offset = 0
           info.size = size
           info.presentationTimeUs = aExt.sampleTime
-          info.flags = aExt.sampleFlags
+          info.flags = com.example.editor.mapExtractorFlagsToCodecFlags(aExt.sampleFlags)
           muxer.writeSampleData(ma, buf, info)
           aExt.advance()
         }
