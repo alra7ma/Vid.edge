@@ -184,7 +184,7 @@ fun ThermalAndFloatingToolboxCard(
   onToggleFloatingToolbox: (Boolean) -> Unit,
 ) {
   val context = LocalContext.current
-  val canDrawOverlays = Settings.canDrawOverlays(context)
+  val canDrawOverlays = runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
 
   Card(
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),

@@ -1,12 +1,18 @@
 package com.example
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.example.domain.model.AppSettings
 import com.example.domain.model.ThemeMode
@@ -27,7 +33,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(
+  sdk = [36],
+  application = android.app.Application::class,
+  qualifiers = "w412dp-h915dp-xhdpi",
+)
 class VidehatakPhase13ComposeUiTest {
 
   @get:Rule val composeTestRule = createComposeRule()
@@ -55,7 +65,11 @@ class VidehatakPhase13ComposeUiTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("استوديو فيديوهاتك").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("hero_import_video_button").assertIsEnabled().performClick()
+    composeTestRule
+      .onNodeWithTag("hero_import_video_button")
+      .assertIsDisplayed()
+      .assertIsEnabled()
+      .performClick()
     composeTestRule.waitForIdle()
     assertTrue(pickClicked)
   }
@@ -65,13 +79,17 @@ class VidehatakPhase13ComposeUiTest {
     var typedQuery = ""
     var picked = false
     composeTestRule.setContent {
+      var uiState by remember { mutableStateOf(MediaInspectorUiState()) }
       VidehatakTheme(themeMode = ThemeMode.DARK, appLanguage = "ar") {
         SmartGalleryScreen(
-          state = MediaInspectorUiState(),
+          state = uiState,
           onPickVideos = { picked = true },
           onPickSafFolder = {},
           onRescanFolders = {},
-          onQueryChange = { typedQuery = it },
+          onQueryChange = { q ->
+            typedQuery = q
+            uiState = uiState.copy(filterState = uiState.filterState.copy(query = q))
+          },
           onSelectAlbum = {},
           onSelectFormat = {},
           onSelectResolutionTier = {},
@@ -88,6 +106,10 @@ class VidehatakPhase13ComposeUiTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("gallery_search_field").performTextInput("مونتاج")
+    composeTestRule.waitForIdle()
+    composeTestRule
+      .onNodeWithTag("smart_gallery_list")
+      .performScrollToNode(hasTestTag("empty_pick_videos_button"))
     composeTestRule.onNodeWithTag("empty_pick_videos_button").performClick()
     composeTestRule.waitForIdle()
     assertEquals("مونتاج", typedQuery)
@@ -96,10 +118,19 @@ class VidehatakPhase13ComposeUiTest {
 
   @Test
   fun downloadsCenterScreen_disablesFetchButtonWhileExtractingAndShowsEmptyQueueTab() {
+    // Pause autoAdvance while indeterminate CircularProgressIndicator is active so waitForIdle cannot spin.
+    composeTestRule.mainClock.autoAdvance = false
+    lateinit var setExtracting: (Boolean) -> Unit
     composeTestRule.setContent {
+      var uiState by remember {
+        mutableStateOf(
+          DownloadsUiState(isExtracting = true, urlInput = "https://example.com/v.mp4")
+        )
+      }
+      setExtracting = { extracting -> uiState = uiState.copy(isExtracting = extracting) }
       VidehatakTheme(themeMode = ThemeMode.DARK, appLanguage = "ar") {
         DownloadsCenterScreen(
-          state = DownloadsUiState(isExtracting = true, urlInput = "https://example.com/v.mp4"),
+          state = uiState,
           onUrlChange = {},
           onExtractMetadata = {},
           onStartExtractedDownload = { _, _, _, _, _, _, _, _ -> },
@@ -122,8 +153,13 @@ class VidehatakPhase13ComposeUiTest {
         )
       }
     }
-    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.advanceTimeBy(100L)
     composeTestRule.onNodeWithTag("fetch_metadata_btn").assertIsNotEnabled()
+
+    composeTestRule.runOnUiThread { setExtracting(false) }
+    composeTestRule.mainClock.autoAdvance = true
+    composeTestRule.waitForIdle()
+
     composeTestRule.onNodeWithTag("downloads_tab_1").performClick()
     composeTestRule.waitForIdle()
     composeTestRule
@@ -152,6 +188,9 @@ class VidehatakPhase13ComposeUiTest {
       }
     }
     composeTestRule.waitForIdle()
+    composeTestRule
+      .onNodeWithTag("settings_list")
+      .performScrollToNode(hasTestTag("theme_chip_LIGHT"))
     composeTestRule.onNodeWithTag("theme_chip_LIGHT").performClick()
     composeTestRule.waitForIdle()
     assertEquals(ThemeMode.LIGHT, selectedMode)

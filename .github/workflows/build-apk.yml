@@ -21,20 +21,22 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Cache fallback debug.keystore when base64 is absent
         if: hashFiles('debug.keystore.base64') == ''
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: debug.keystore
           key: videhatak-consistent-debug-keystore-v1
@@ -75,19 +77,45 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        id: unit_tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Print Test Failures Summary (if tests failed)
+        if: failure() && steps.unit_tests.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
+              root = ET.parse(path).getroot()
+              for tc in root.findall('testcase'):
+                  for err in tc.findall('failure') + tc.findall('error'):
+                      print(f"::error::{tc.attrib.get('classname')}.{tc.attrib.get('name')}: {err.attrib.get('message', '')}")
+                      if err.text:
+                          print(err.text[:2500])
+          PY
+
+      - name: Upload Unit Test Report Artifact (on failure)
+        if: failure() && steps.unit_tests.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: videhatak-test-report-v1.0.${{ github.run_number }}
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Run Android Lint
+        id: lint
         run: ./gradlew :app:lintDebug --no-daemon
 
       - name: Upload Lint Report Artifact
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: always() && (steps.lint.outcome == 'success' || steps.lint.outcome == 'failure')
+        uses: actions/upload-artifact@v6
         with:
           name: videhatak-lint-report-v1.0.${{ github.run_number }}
           path: |
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-debug.xml
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Build Signed Release APK (with Upload Keystore)
@@ -104,7 +132,7 @@ jobs:
 
       - name: Upload Release APK Artifact
         if: steps.signing.outputs.mode == 'release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: videhatak-release-v1.0.${{ github.run_number }}
           path: app/build/outputs/apk/release/*.apk
@@ -112,13 +140,14 @@ jobs:
 
       - name: Upload Debug APK Artifact
         if: steps.signing.outputs.mode == 'debug'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: videhatak-debug-v1.0.${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
       - name: Publish Build Summary
+        if: always()
         run: |
           {
             echo "### Videhatak APK Build Summary"

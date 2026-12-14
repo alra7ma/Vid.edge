@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.os.Build
 import com.example.data.local.datastore.SettingsDataStore
 import com.example.data.local.db.VidehatakDatabase
 import com.example.data.repository.MediaRepository
@@ -54,8 +55,10 @@ class VidehatakApplication : Application() {
 
   override fun onCreate() {
     super.onCreate()
-    appScope.launch {
-      YoutubeDlExtractorService.ensureInitialized(this@VidehatakApplication)
+    if (!Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+      appScope.launch {
+        YoutubeDlExtractorService.ensureInitialized(this@VidehatakApplication)
+      }
     }
   }
 

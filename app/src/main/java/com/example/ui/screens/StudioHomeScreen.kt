@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -552,16 +553,16 @@ private fun StudioHeroBanner(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Box(modifier = Modifier.fillMaxWidth().height(230.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp)) {
       Image(
         painter = painterResource(id = R.drawable.img_studio_hero_1796939431461),
         contentDescription = "خلفية استوديو فيديوهاتك",
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.matchParentSize(),
       )
       Box(
         modifier =
-          Modifier.fillMaxSize()
+          Modifier.matchParentSize()
             .background(
               Brush.verticalGradient(
                 colors =
@@ -574,18 +575,19 @@ private fun StudioHeroBanner(
             )
       )
       Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp).padding(18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
             text = "PHASE 14/14 · PRODUCTION READY & AUDITED",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f, fill = false),
           )
           Surface(
             color = Color(0x33FFFFFF),

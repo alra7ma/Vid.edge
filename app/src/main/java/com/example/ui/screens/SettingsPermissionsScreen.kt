@@ -77,7 +77,7 @@ fun SettingsPermissionsScreen(
 ) {
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-      modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
+      modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).testTag("settings_list"),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
