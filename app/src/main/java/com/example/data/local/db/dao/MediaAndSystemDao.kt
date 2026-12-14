@@ -17,14 +17,8 @@ interface MediaAndSystemDao {
   @Query("SELECT * FROM media_assets ORDER BY dateAddedMs DESC")
   fun observeAllMedia(): Flow<List<MediaAssetEntity>>
 
-  @Query("SELECT * FROM media_assets ORDER BY dateAddedMs DESC")
-  suspend fun getAllMediaSnapshot(): List<MediaAssetEntity>
-
   @Query("SELECT * FROM media_assets WHERE uriString = :uriString LIMIT 1")
   suspend fun getMediaByUri(uriString: String): MediaAssetEntity?
-
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun upsertMediaAsset(asset: MediaAssetEntity): Long
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMediaAssets(assets: List<MediaAssetEntity>)
@@ -62,14 +56,8 @@ interface MediaAndSystemDao {
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertTag(tag: MediaTagEntity): Long
 
-  @Query("DELETE FROM media_tags WHERE id = :id")
-  suspend fun deleteTag(id: Long)
-
   @Query("SELECT * FROM vault_items ORDER BY lockedAt DESC")
   fun observeVaultItems(): Flow<List<VaultItemEntity>>
-
-  @Query("SELECT * FROM vault_items ORDER BY lockedAt DESC")
-  suspend fun getVaultItemsSnapshot(): List<VaultItemEntity>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertVaultItem(item: VaultItemEntity): Long

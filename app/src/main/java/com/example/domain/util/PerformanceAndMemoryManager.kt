@@ -1,10 +1,8 @@
 package com.example.domain.util
 
 import android.content.ComponentCallbacks2
-import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -98,18 +96,6 @@ object PerformanceAndMemoryManager {
     }
   }
 
-  fun evictUri(uriString: String) {
-    singleThumbnailCache.snapshot().keys
-      .filter { it.startsWith(uriString) }
-      .forEach { singleThumbnailCache.remove(it) }
-    timelineStripCache.snapshot().keys
-      .filter { it.startsWith(uriString) }
-      .forEach { timelineStripCache.remove(it) }
-  }
-
-  fun cacheStatsSummary(): Pair<Int, Int> =
-    singleThumbnailCache.size() to timelineStripCache.size()
-
   fun onTrimMemory(level: Int) {
     when {
       level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> {
@@ -169,21 +155,6 @@ class ReusableBitmapPool(private val maxPoolBytes: Int = 8 * 1024 * 1024) {
     return Bitmap.createBitmap(w, h, config)
   }
 
-  fun findInBitmapCandidate(minWidth: Int, minHeight: Int): Bitmap? {
-    synchronized(lock) {
-      val idx =
-        pool.indexOfFirst { bmp ->
-          !bmp.isRecycled && bmp.isMutable && bmp.width >= minWidth && bmp.height >= minHeight
-        }
-      if (idx >= 0) {
-        val bmp = pool.removeAt(idx)
-        currentBytes = (currentBytes - bmp.allocationByteCount).coerceAtLeast(0)
-        return bmp
-      }
-    }
-    return null
-  }
-
   fun release(bitmap: Bitmap?) {
     if (bitmap == null || bitmap.isRecycled || !bitmap.isMutable) return
     val size = bitmap.allocationByteCount
@@ -197,52 +168,6 @@ class ReusableBitmapPool(private val maxPoolBytes: Int = 8 * 1024 * 1024) {
       pool.addLast(bitmap)
       currentBytes += size
     }
-  }
-
-  fun decodeSampledBitmapWithPool(
-    resolver: ContentResolver,
-    uri: Uri,
-    reqWidth: Int,
-    reqHeight: Int,
-  ): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    runCatching {
-      resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-    var sampleSize = 1
-    while (
-      (bounds.outWidth / sampleSize) > reqWidth * 2 &&
-        (bounds.outHeight / sampleSize) > reqHeight * 2
-    ) {
-      sampleSize *= 2
-    }
-
-    val decodeOpts =
-      BitmapFactory.Options().apply {
-        inSampleSize = sampleSize
-        inMutable = true
-        inPreferredConfig = Bitmap.Config.ARGB_8888
-        inBitmap =
-          findInBitmapCandidate(
-            minWidth = (bounds.outWidth / sampleSize).coerceAtLeast(1),
-            minHeight = (bounds.outHeight / sampleSize).coerceAtLeast(1),
-          )
-      }
-
-    val attempt =
-      runCatching {
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-      }.getOrNull()
-    if (attempt != null) return attempt
-
-    // Fallback without inBitmap if OEM decoder rejects reuse
-    decodeOpts.inBitmap?.let { release(it) }
-    decodeOpts.inBitmap = null
-    return runCatching {
-      resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-    }.getOrNull()
   }
 
   fun trimToHalf() {
@@ -346,10 +271,6 @@ class ActionDebounceGuard(
 
   fun reset(actionKey: String) {
     lastTriggerMap.remove(actionKey)
-  }
-
-  fun clearAll() {
-    lastTriggerMap.clear()
   }
 }
 

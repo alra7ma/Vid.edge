@@ -2,7 +2,6 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.net.Uri
-import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -73,7 +72,6 @@ data class AutomationStudioUiState(
   val collageConfig: CollageConfig = CollageConfig(),
   // Folder Highlight Reel
   val scannedFolderName: String = "",
-  val scannedFolderVideos: List<Pair<String, String>> = emptyList(),
   val highlightCandidates: List<HighlightCandidateClip> = emptyList(),
   val highlightConfig: HighlightReelConfig = HighlightReelConfig(),
   // Time-Lapse & Stop-Motion
@@ -131,7 +129,6 @@ class AutomationStudioViewModel(
   private val collageConfig = MutableStateFlow(CollageConfig())
 
   private val scannedFolderName = MutableStateFlow("")
-  private val scannedFolderVideos = MutableStateFlow<List<Pair<String, String>>>(emptyList())
   private val highlightCandidates = MutableStateFlow<List<HighlightCandidateClip>>(emptyList())
   private val highlightConfig = MutableStateFlow(HighlightReelConfig())
 
@@ -177,11 +174,10 @@ class AutomationStudioViewModel(
   private val highlightAndCaptureFlow =
     combine(
       scannedFolderName,
-      scannedFolderVideos,
       highlightCandidates,
       highlightConfig,
       combine(captureFrames, timeLapseConfig, isTimeLapseTimerRunning) { f, c, r -> Triple(f, c, r) },
-    ) { fn, fv, hc, hcfg, cap -> HighlightCaptureSlice(fn, fv, hc, hcfg, cap.first, cap.second, cap.third) }
+    ) { fn, hc, hcfg, cap -> HighlightCaptureSlice(fn, hc, hcfg, cap.first, cap.second, cap.third) }
 
   private val generatorSliceFlow =
     combine(textToVideoConfig, promoConfig, generatorConfig) { t, p, g -> Triple(t, p, g) }
@@ -261,7 +257,6 @@ class AutomationStudioViewModel(
         collageImageUris = cr.collageUris,
         collageConfig = cr.collageConfig,
         scannedFolderName = hc.folderName,
-        scannedFolderVideos = hc.folderVideos,
         highlightCandidates = hc.candidates,
         highlightConfig = hc.config,
         captureFrames = hc.frames,
@@ -403,7 +398,6 @@ class AutomationStudioViewModel(
       progressMessage.value = "فحص مجلد $folderName..."
       scannedFolderName.value = folderName
       val videos = HighlightAndFolderReelEngine.scanFolderForVideos(ctx, treeUri)
-      scannedFolderVideos.value = videos
       if (videos.isNotEmpty()) {
         val candidates =
           HighlightAndFolderReelEngine.analyzeHighlightCandidates(
@@ -435,7 +429,6 @@ class AutomationStudioViewModel(
       isBusy.value = true
       scannedFolderName.value = "مكتبة الاستوديو (${media.size} فيديو)"
       val pairs = media.take(18).map { it.uriString to it.displayName }
-      scannedFolderVideos.value = pairs
       val candidates =
         HighlightAndFolderReelEngine.analyzeHighlightCandidates(
           context = ctx,
@@ -882,7 +875,6 @@ class AutomationStudioViewModel(
 
   private data class HighlightCaptureSlice(
     val folderName: String,
-    val folderVideos: List<Pair<String, String>>,
     val candidates: List<HighlightCandidateClip>,
     val config: HighlightReelConfig,
     val frames: List<StopMotionFrame>,

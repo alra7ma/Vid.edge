@@ -3,7 +3,6 @@ package com.example.download
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import com.example.domain.util.Formatters
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest

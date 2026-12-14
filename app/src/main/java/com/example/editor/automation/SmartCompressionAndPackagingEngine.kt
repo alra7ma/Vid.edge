@@ -21,8 +21,8 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
-import com.example.download.YoutubeDlExtractorService
 import com.example.editor.AspectRatioPreset
+import com.example.editor.FfmpegRuntimeResolver
 import com.example.editor.VideoChapter
 import com.example.editor.audio.AndroidAudioCodecBridge
 import java.io.File
@@ -659,31 +659,14 @@ object SmartCompressionAndPackagingEngine {
     outFile: File,
     format: LosslessContainerFormat,
   ): Boolean {
-    YoutubeDlExtractorService.ensureInitialized(context)
-    val bin =
-      listOf(
-        File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so"),
-        File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
-        File(context.filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
-      ).firstOrNull { it.exists() && it.canExecute() } ?: return false
-
-    return runCatching {
-      val cmd = mutableListOf(bin.absolutePath, "-y", "-i", srcFile.absolutePath, "-c", "copy")
-      if (format == LosslessContainerFormat.MOV) {
-        cmd += listOf("-f", "mov")
-      } else if (format == LosslessContainerFormat.MKV) {
-        cmd += listOf("-f", "matroska")
-      }
-      cmd += outFile.absolutePath
-      val pb = ProcessBuilder(cmd)
-      val libDir1 = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath
-      val libDir2 = context.applicationInfo.nativeLibraryDir
-      pb.environment()["LD_LIBRARY_PATH"] = "$libDir1:$libDir2"
-      pb.redirectErrorStream(true)
-      val proc = pb.start()
-      proc.inputStream.bufferedReader().readText()
-      proc.waitFor() == 0 && outFile.exists() && outFile.length() > 0L
-    }.getOrDefault(false)
+    val args = mutableListOf("-y", "-i", srcFile.absolutePath, "-c", "copy")
+    if (format == LosslessContainerFormat.MOV) {
+      args += listOf("-f", "mov")
+    } else if (format == LosslessContainerFormat.MKV) {
+      args += listOf("-f", "matroska")
+    }
+    args += outFile.absolutePath
+    return FfmpegRuntimeResolver.runCommand(context, args, outFile)
   }
 
   private suspend fun runTransformer(

@@ -2,7 +2,6 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.net.Uri
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.net.toUri
@@ -22,7 +21,6 @@ import com.example.capture.ScreenRecordResolution
 import com.example.capture.ScreenRecorderConfig
 import com.example.capture.ScreenRecorderForegroundService
 import com.example.capture.ScreenRecorderState
-import com.example.capture.SelfieBgMode
 import com.example.capture.SelfieSegmentationConfig
 import com.example.capture.SelfieSegmentationEngine
 import com.example.capture.SlateConfig

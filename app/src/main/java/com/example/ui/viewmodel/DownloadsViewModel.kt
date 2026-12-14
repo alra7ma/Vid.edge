@@ -627,10 +627,6 @@ class DownloadsViewModel(
     }
   }
 
-  fun notifyMessage(msg: String) {
-    statusMessage.value = msg
-  }
-
   fun clearMessage() {
     statusMessage.value = null
   }

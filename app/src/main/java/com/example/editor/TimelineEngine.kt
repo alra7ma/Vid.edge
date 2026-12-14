@@ -470,13 +470,6 @@ object TimelineEngine {
     return state.copy(clips = updatedClips, compoundGroups = updatedGroups)
   }
 
-  fun toggleCompoundCollapsed(state: TimelineProjectState, groupId: String): TimelineProjectState {
-    return state.copy(
-      compoundGroups =
-        state.compoundGroups.map { g -> if (g.id == groupId) g.copy(collapsed = !g.collapsed) else g }
-    )
-  }
-
   fun pasteAttributes(
     state: TimelineProjectState,
     targetClipId: String,

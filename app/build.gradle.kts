@@ -43,16 +43,46 @@ android {
     }
   }
 
+  androidResources {
+    localeFilters += listOf("ar", "en")
+  }
+
+  val isCiBuild = System.getenv("CI") == "true"
+  val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+  val useAbiSplits = isCiBuild || isReleaseBuild
+
+  if (useAbiSplits) {
+    splits {
+      abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a")
+        isUniversalApk = false
+      }
+    }
+  }
+
   buildTypes {
     release {
-      isCrunchPngs = false
-      isMinifyEnabled = false
+      isCrunchPngs = true
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (!useAbiSplits) {
+        ndk {
+          abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      if (!useAbiSplits) {
+        ndk {
+          abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -82,6 +112,20 @@ android {
   packaging {
     jniLibs {
       useLegacyPackaging = true
+    }
+    resources {
+      excludes += listOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "META-INF/LICENSE*",
+        "META-INF/NOTICE*",
+        "META-INF/DEPENDENCIES",
+        "META-INF/INDEX.LIST",
+        "META-INF/*.kotlin_module",
+        "DebugProbesKt.bin",
+        "kotlin-tooling-metadata.json",
+        "**/third_party_licenses*",
+        "**/third_party_license_metadata",
+      )
     }
   }
   lint {

@@ -68,7 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
@@ -190,6 +189,14 @@ fun ReactionAndSlateTab(
               Spacer(Modifier.width(4.dp))
               Text("من المكتبة")
             }
+          }
+
+          if (state.reactionSourceName.isNotBlank()) {
+            TechnicalBadge(
+              text = "الفيديو المحدد: ${state.reactionSourceName}",
+              containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+              contentColor = MaterialTheme.colorScheme.primary,
+            )
           }
 
           Box(

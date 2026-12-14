@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
@@ -20,7 +19,6 @@ import com.example.data.repository.MediaRepository
 import com.example.data.repository.SettingsRepository
 import com.example.domain.model.MediaAsset
 import com.example.editor.MlKitVisionEngine
-import com.example.editor.SmilingFrameCandidate
 import com.example.editor.TimelineClip
 import com.example.editor.automation.AutomationOutputStorage
 import com.example.editor.automation.PersistedAutomationOutput
@@ -87,7 +85,6 @@ data class VideoDoctorUiState(
   val stickerConfig: AnimatedWebpStickerConfig = AnimatedWebpStickerConfig(),
   val thumbConfig: ThumbnailStudioConfig = ThumbnailStudioConfig(),
   val thumbPreviewBitmap: Bitmap? = null,
-  val thumbSmileCandidates: List<SmilingFrameCandidate> = emptyList(),
   val splitScreenConfig: SplitScreenVideoConfig = SplitScreenVideoConfig(),
   val deviceMockupConfig: DeviceMockupConfig = DeviceMockupConfig(),
   val liveWallpaperUri: String = "",
@@ -133,7 +130,6 @@ class VideoDoctorViewModel(
   private val stickerConfig = MutableStateFlow(AnimatedWebpStickerConfig())
   private val thumbConfig = MutableStateFlow(ThumbnailStudioConfig())
   private val thumbPreviewBitmap = MutableStateFlow<Bitmap?>(null)
-  private val thumbSmileCandidates = MutableStateFlow<List<SmilingFrameCandidate>>(emptyList())
   private val splitScreenConfig = MutableStateFlow(SplitScreenVideoConfig())
   private val deviceMockupConfig = MutableStateFlow(DeviceMockupConfig())
   private val isBusy = MutableStateFlow(false)
@@ -189,15 +185,14 @@ class VideoDoctorViewModel(
     combine(
       thumbConfig,
       thumbPreviewBitmap,
-      thumbSmileCandidates,
       combine(splitScreenConfig, deviceMockupConfig, settingsRepository.settingsFlow) { sp, mock, settings ->
         Triple(sp, mock, settings)
       },
       combine(isBusy, progressPercent, progressMessage, statusMessage, recentOutputs) { b, pct, pm, sm, out ->
         StatusPart(b, pct, pm, sm, out)
       },
-    ) { tc, tb, sm, triple, status ->
-      StudioPart(tc, tb, sm, triple.first, triple.second, triple.third, status)
+    ) { tc, tb, triple, status ->
+      StudioPart(tc, tb, triple.first, triple.second, triple.third, status)
     }
 
   val uiState: StateFlow<VideoDoctorUiState> =
@@ -229,7 +224,6 @@ class VideoDoctorViewModel(
         stickerConfig = o.sub.sticker,
         thumbConfig = s.tc,
         thumbPreviewBitmap = s.tb,
-        thumbSmileCandidates = s.smiles,
         splitScreenConfig = s.splitCfg,
         deviceMockupConfig = s.mockCfg,
         liveWallpaperUri = s.settings.liveWallpaperVideoUri,
@@ -587,7 +581,6 @@ class VideoDoctorViewModel(
       progressMessage.value = "بحث ML Kit عن أفضل لقطة مبتسمة للغلاف..."
       val clip = TimelineClip(id = "doc_smile", sourceUri = h.uriString, displayName = h.displayName, sourceDurationMs = h.durationMs, trimStartMs = 0L, trimEndMs = h.durationMs)
       val list = MlKitVisionEngine.findBestSmilingFrames(ctx, clip, sampleCount = 12)
-      thumbSmileCandidates.value = list
       val best = list.firstOrNull()
       if (best != null) {
         val bmp = AutomationOutputStorage.decodeSampledBitmap(ctx, best.previewUriString.toUri(), 1280)
@@ -701,7 +694,7 @@ class VideoDoctorViewModel(
   private data class SheetGifSub(val cols: Int, val rows: Int, val sprite: SpriteSheetResult?, val gif: AdvancedGifConfig, val sticker: AnimatedWebpStickerConfig)
   private data class OcrSheetPart(val ts: Long, val ocr: FrameOcrResult?, val iv: Float, val bundle: FrameExportBundleResult?, val sub: SheetGifSub)
   private data class StatusPart(val busy: Boolean, val pct: Int, val msg: String, val statusMsg: String?, val outputs: List<PersistedAutomationOutput>)
-  private data class StudioPart(val tc: ThumbnailStudioConfig, val tb: Bitmap?, val smiles: List<SmilingFrameCandidate>, val splitCfg: SplitScreenVideoConfig, val mockCfg: DeviceMockupConfig, val settings: com.example.domain.model.AppSettings, val status: StatusPart)
+  private data class StudioPart(val tc: ThumbnailStudioConfig, val tb: Bitmap?, val splitCfg: SplitScreenVideoConfig, val mockCfg: DeviceMockupConfig, val settings: com.example.domain.model.AppSettings, val status: StatusPart)
 
   class Factory(
     private val application: Application,

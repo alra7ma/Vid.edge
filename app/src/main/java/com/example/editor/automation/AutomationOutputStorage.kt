@@ -184,6 +184,40 @@ object AutomationOutputStorage {
     }.getOrDefault(0)
   }
 
+  fun inferOutputSubfolder(fileName: String): String {
+    val lower = fileName.lowercase(Locale.ENGLISH)
+    return when {
+      lower.startsWith("compressed_") ||
+        lower.startsWith("split_") ||
+        lower.contains("_faststart") ||
+        lower.contains("_rot") ||
+        lower.contains("_remux") ||
+        lower.contains("_new_audio") ||
+        lower.startsWith("multi_") -> "الضغط_والتغليف"
+      lower.startsWith("slideshow") ||
+        lower.startsWith("reel") ||
+        lower.startsWith("promo") ||
+        lower.startsWith("timelapse") ||
+        lower.startsWith("stopmotion") ||
+        lower.startsWith("collage") ||
+        lower.startsWith("highlight") -> "المحتوى_الآلي"
+      lower.startsWith("screen_rec") ||
+        lower.startsWith("teleprompter") ||
+        lower.startsWith("reaction") ||
+        lower.startsWith("cutout") ||
+        lower.startsWith("ai_bgcutout") ||
+        lower.startsWith("doc_cam") -> "التصوير_والتسجيل"
+      lower.startsWith("before_after") ||
+        lower.startsWith("split_screen") ||
+        lower.startsWith("device_mockup") ||
+        lower.contains("_repaired") ||
+        lower.contains("_no_metadata") ||
+        lower.contains("_synced_") -> "طبيب_الفيديو"
+      lower.startsWith("vault_") || lower.startsWith("backup_") -> "الخزنة_والنسخ"
+      else -> "المخرجات"
+    }
+  }
+
   suspend fun persistVideoOutput(
     context: Context,
     sourceTempFile: File,
@@ -191,6 +225,7 @@ object AutomationOutputStorage {
     mimeType: String = "video/mp4",
     saveFolderUriString: String? = null,
     keepCacheCopy: Boolean = true,
+    outputSubfolder: String = inferOutputSubfolder(fileName),
   ): PersistedAutomationOutput? =
     withContext(Dispatchers.IO) {
       if (!sourceTempFile.exists() || sourceTempFile.length() == 0L) return@withContext null
@@ -202,10 +237,16 @@ object AutomationOutputStorage {
         } else ""
 
       if (!saveFolderUriString.isNullOrBlank()) {
-        val treeDoc = runCatching { DocumentFile.fromTreeUri(context, saveFolderUriString.toUri()) }.getOrNull()
-        val existing = treeDoc?.findFile(fileName)
+        val rootDoc = runCatching { DocumentFile.fromTreeUri(context, saveFolderUriString.toUri()) }.getOrNull()
+        val targetFolder =
+          rootDoc?.let { root ->
+            root.findFile(outputSubfolder)?.takeIf { it.isDirectory }
+              ?: runCatching { root.createDirectory(outputSubfolder) }.getOrNull()
+              ?: root
+          }
+        val existing = targetFolder?.findFile(fileName)
         existing?.delete()
-        val targetDoc = treeDoc?.createFile(mimeType, fileName)
+        val targetDoc = targetFolder?.createFile(mimeType, fileName)
         if (targetDoc != null) {
           val ok =
             runCatching {
@@ -226,12 +267,12 @@ object AutomationOutputStorage {
         }
       }
 
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mimeType.startsWith("video/mp4")) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mimeType.startsWith("video/")) {
         val values =
           ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Video.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/فيديوهاتك")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/فيديوهاتك/$outputSubfolder")
             put(MediaStore.Video.Media.IS_PENDING, 1)
           }
         val uri = runCatching { context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()
@@ -258,7 +299,7 @@ object AutomationOutputStorage {
         }
       }
 
-      val exportsDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply { mkdirs() }
+      val exportsDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "exports/$outputSubfolder").apply { mkdirs() }
       val destFile = File(exportsDir, fileName)
       sourceTempFile.copyTo(destFile, overwrite = true)
       PersistedAutomationOutput(

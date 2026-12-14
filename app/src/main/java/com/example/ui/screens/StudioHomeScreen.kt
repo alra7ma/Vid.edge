@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,14 +33,19 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
@@ -44,7 +54,10 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.ScreenShare
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -90,6 +103,24 @@ import com.example.ui.navigation.RoadmapPhaseInfo
 import com.example.ui.navigation.VidehatakRoadmap
 import com.example.ui.viewmodel.StudioUiState
 
+private enum class StudioToolCategory(val labelAr: String) {
+  ALL("الكل"),
+  CREATE("المونتاج والتصوير"),
+  MEDIA("التحميل والمشاهدة"),
+  INSPECT("الفحص والجودة"),
+  SECURITY("الشبكة والأمان"),
+}
+
+private data class StudioToolDescriptor(
+  val category: StudioToolCategory,
+  val title: String,
+  val subtitle: String,
+  val icon: ImageVector,
+  val accent: Color,
+  val testTag: String,
+  val onClick: () -> Unit,
+)
+
 @Composable
 fun StudioHomeScreen(
   studioState: StudioUiState,
@@ -98,6 +129,7 @@ fun StudioHomeScreen(
   onPickVideos: () -> Unit,
   onPickScanFolder: () -> Unit,
   onOpenGallery: () -> Unit,
+  onOpenGalleryFavorites: () -> Unit = {},
   onOpenInspectorTab: (Int) -> Unit,
   onOpenCodecs: () -> Unit,
   onOpenSettings: () -> Unit,
@@ -120,12 +152,272 @@ fun StudioHomeScreen(
   modifier: Modifier = Modifier,
 ) {
   var showCreateDialog by remember { mutableStateOf(false) }
+  var selectedCategory by remember { mutableStateOf(StudioToolCategory.ALL) }
+  var toolSearchQuery by remember { mutableStateOf("") }
+  var showSearchBar by remember { mutableStateOf(false) }
+  var showRoadmapGuide by remember { mutableStateOf(false) }
+
+  val primaryAccent = MaterialTheme.colorScheme.primary
+  val secondaryAccent = MaterialTheme.colorScheme.secondary
+  val tertiaryAccent = MaterialTheme.colorScheme.tertiary
+  val errorAccent = MaterialTheme.colorScheme.error
+
+  val allTools =
+    remember(
+      primaryAccent,
+      secondaryAccent,
+      tertiaryAccent,
+      errorAccent,
+      onOpenVideoEditor,
+      onOpenAudioStudio,
+      onOpenAutomationStudio,
+      onOpenCaptureStudio,
+      onOpenDownloadsCenter,
+      onOpenSmartBrowser,
+      onOpenProPlayerLatest,
+      onOpenGallery,
+      onOpenVideoDoctor,
+      onOpenInspectorTab,
+      onOpenCodecs,
+      onOpenWifiPortal,
+      onOpenDlnaCaster,
+      onOpenSecurityVault,
+      onOpenTaskCenter,
+      onPickScanFolder,
+    ) {
+      listOf(
+        // المونتاج والتصوير
+        StudioToolDescriptor(
+          category = StudioToolCategory.CREATE,
+          title = "المحرر متعدد المسارات",
+          subtitle = "Media3 · EIS · بروكسي 4K · Ripple",
+          icon = Icons.Default.MovieCreation,
+          accent = primaryAccent,
+          testTag = "tile_video_editor",
+          onClick = onOpenVideoEditor,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.CREATE,
+          title = "استوديو الصوت والإنتاج",
+          subtitle = "32-FFT · LUFS · TTS · Audiogram",
+          icon = Icons.Default.GraphicEq,
+          accent = tertiaryAccent,
+          testTag = "tile_audio_studio",
+          onClick = onOpenAudioStudio,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.CREATE,
+          title = "صناعة المحتوى الآلية",
+          subtitle = "Slideshow · ملخص · تايم لابس · TTS",
+          icon = Icons.Default.PhotoLibrary,
+          accent = primaryAccent,
+          testTag = "tile_auto_content",
+          onClick = { onOpenAutomationStudio(0) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.CREATE,
+          title = "كاميرا المُلَقّن والتوثيق",
+          subtitle = "إملاء عربي • AE/AF • Peaking",
+          icon = Icons.Default.RecordVoiceOver,
+          accent = primaryAccent,
+          testTag = "tile_teleprompter_camera",
+          onClick = { onOpenCaptureStudio(0) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.CREATE,
+          title = "مسجل الشاشة وعزل AI",
+          subtitle = "ردة الفعل • Slate • ML Kit",
+          icon = Icons.Default.ScreenShare,
+          accent = tertiaryAccent,
+          testTag = "tile_screen_recorder_ai",
+          onClick = { onOpenCaptureStudio(1) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.CREATE,
+          title = "مشروع مونتاج جديد",
+          subtitle = "قوالب شخصية وحزم .zip",
+          icon = Icons.Default.Add,
+          accent = secondaryAccent,
+          testTag = "tile_new_editor_project",
+          onClick = { showCreateDialog = true },
+        ),
+        // التحميل والمشاهدة
+        StudioToolDescriptor(
+          category = StudioToolCategory.MEDIA,
+          title = "منظومة التحميل",
+          subtitle = "yt-dlp · DASH · HLS · القوائم",
+          icon = Icons.Default.Download,
+          accent = secondaryAccent,
+          testTag = "tile_downloads_center",
+          onClick = onOpenDownloadsCenter,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.MEDIA,
+          title = "المتصفح القانص",
+          subtitle = "اقتناص MP4/M3U8 ومنع الإعلانات",
+          icon = Icons.Default.Language,
+          accent = primaryAccent,
+          testTag = "tile_smart_browser",
+          onClick = onOpenSmartBrowser,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.MEDIA,
+          title = "المشغل الاحترافي",
+          subtitle = "Media3 · PiP · ترجمة مزدوجة",
+          icon = Icons.Default.PlayCircle,
+          accent = tertiaryAccent,
+          testTag = "tile_pro_player",
+          onClick = onOpenProPlayerLatest,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.MEDIA,
+          title = "المعرض الذكي",
+          subtitle = "بحث وألبومات 4K/طولي",
+          icon = Icons.Default.VideoLibrary,
+          accent = primaryAccent,
+          testTag = "tile_gallery",
+          onClick = onOpenGallery,
+        ),
+        // الفحص والجودة
+        StudioToolDescriptor(
+          category = StudioToolCategory.INSPECT,
+          title = "طبيب الفيديو والامتثال",
+          subtitle = "فحص • المنصات • المصغرات",
+          icon = Icons.Default.HealthAndSafety,
+          accent = primaryAccent,
+          testTag = "tile_video_doctor",
+          onClick = { onOpenVideoDoctor(0) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.INSPECT,
+          title = "الـ OCR والملصقات والخلفية",
+          subtitle = "GIF • WebP • PDF • HTML5",
+          icon = Icons.Default.DocumentScanner,
+          accent = secondaryAccent,
+          testTag = "tile_ocr_stickers",
+          onClick = { onOpenVideoDoctor(2) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.INSPECT,
+          title = "الضغط والتغليف السريع",
+          subtitle = "H.265 · تقسيم · 16:9+9:16 · FastStart",
+          icon = Icons.Default.Compress,
+          accent = secondaryAccent,
+          testTag = "tile_smart_compressor",
+          onClick = { onOpenAutomationStudio(4) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.INSPECT,
+          title = "مكتشف التكرار",
+          subtitle = "بصمة dHash و SHA-256",
+          icon = Icons.Default.ContentCopy,
+          accent = errorAccent,
+          testTag = "tile_duplicates",
+          onClick = { onOpenInspectorTab(0) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.INSPECT,
+          title = "الملفات الضخمة",
+          subtitle = "تنظيف المساحة المهدرة",
+          icon = Icons.Default.Analytics,
+          accent = secondaryAccent,
+          testTag = "tile_large_files",
+          onClick = { onOpenInspectorTab(1) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.INSPECT,
+          title = "فاحص العتاد",
+          subtitle = "AV1 • HEVC • H.264",
+          icon = Icons.Default.Memory,
+          accent = tertiaryAccent,
+          testTag = "tile_codecs",
+          onClick = onOpenCodecs,
+        ),
+        // الشبكة والأمان
+        StudioToolDescriptor(
+          category = StudioToolCategory.SECURITY,
+          title = "بوابة Wi-Fi + QR",
+          subtitle = "مشاركة ورفع وطابور عن بُعد",
+          icon = Icons.Default.Wifi,
+          accent = tertiaryAccent,
+          testTag = "tile_wifi_portal",
+          onClick = onOpenWifiPortal,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.SECURITY,
+          title = "البث للتلفاز DLNA",
+          subtitle = "بث لاسلكي للشاشات الذكية",
+          icon = Icons.Default.Cast,
+          accent = secondaryAccent,
+          testTag = "tile_dlna_caster",
+          onClick = onOpenDlnaCaster,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.SECURITY,
+          title = "الخزنة الخاصة وZIP مشفّر",
+          subtitle = "بصمة الإصبع • .nomedia • AES-256",
+          icon = Icons.Default.Lock,
+          accent = primaryAccent,
+          testTag = "tile_private_vault",
+          onClick = { onOpenSecurityVault(0) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.SECURITY,
+          title = "التنظيف والنسخ الاحتياطي",
+          subtitle = "كاش ذكي • تشخيص • ZIP شامل",
+          icon = Icons.Default.CleaningServices,
+          accent = secondaryAccent,
+          testTag = "tile_cleaner_backup",
+          onClick = { onOpenSecurityVault(2) },
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.SECURITY,
+          title = "مركز المهام والأتمتة",
+          subtitle = "سجل العمليات والوصفات",
+          icon = Icons.Default.AutoAwesome,
+          accent = primaryAccent,
+          testTag = "tile_task_center",
+          onClick = onOpenTaskCenter,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.SECURITY,
+          title = "ربط مجلد SAF",
+          subtitle = "فحص مجلدات واتساب/الكاميرا",
+          icon = Icons.Default.FolderOpen,
+          accent = primaryAccent,
+          testTag = "tile_saf_scan",
+          onClick = onPickScanFolder,
+        ),
+        StudioToolDescriptor(
+          category = StudioToolCategory.SECURITY,
+          title = "التخزين والبيانات",
+          subtitle = "إحصائيات الاستهلاك",
+          icon = Icons.Default.Storage,
+          accent = secondaryAccent,
+          testTag = "tile_storage_dashboard",
+          onClick = { onOpenInspectorTab(2) },
+        ),
+      )
+    }
+
+  val visibleTools =
+    remember(allTools, selectedCategory, toolSearchQuery) {
+      val q = toolSearchQuery.trim()
+      allTools.filter { tool ->
+        val catMatch = selectedCategory == StudioToolCategory.ALL || tool.category == selectedCategory
+        val qMatch =
+          q.isEmpty() ||
+            tool.title.contains(q, ignoreCase = true) ||
+            tool.subtitle.contains(q, ignoreCase = true)
+        catMatch && qMatch
+      }
+    }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-      modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
+      modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).testTag("studio_home_list"),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-      verticalArrangement = Arrangement.spacedBy(18.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       item {
         StudioHeroBanner(
@@ -146,7 +438,7 @@ fun StudioHomeScreen(
               title = "الفيديوهات المفهرسة",
               value = studioState.totalVideos.toString(),
               icon = Icons.Default.VideoLibrary,
-              accentColor = MaterialTheme.colorScheme.primary,
+              accentColor = primaryAccent,
               modifier = Modifier.weight(1f),
               onClick = onOpenGallery,
             )
@@ -154,7 +446,7 @@ fun StudioHomeScreen(
               title = "حجم المكتبة",
               value = Formatters.formatBytes(studioState.totalVideoBytes),
               icon = Icons.Default.Storage,
-              accentColor = MaterialTheme.colorScheme.secondary,
+              accentColor = secondaryAccent,
               modifier = Modifier.weight(1f),
               onClick = { onOpenInspectorTab(2) },
             )
@@ -167,7 +459,7 @@ fun StudioHomeScreen(
               title = "مجموعات التكرار",
               value = duplicateCount.toString(),
               icon = Icons.Default.ContentCopy,
-              accentColor = MaterialTheme.colorScheme.error,
+              accentColor = errorAccent,
               modifier = Modifier.weight(1f),
               onClick = { onOpenInspectorTab(0) },
             )
@@ -175,267 +467,204 @@ fun StudioHomeScreen(
               title = "وحدات ترميز العتاد",
               value = hardwareCodecCount.toString(),
               icon = Icons.Default.Memory,
-              accentColor = MaterialTheme.colorScheme.tertiary,
+              accentColor = tertiaryAccent,
               modifier = Modifier.weight(1f),
               onClick = onOpenCodecs,
+            )
+          }
+          LazyRow(
+            modifier = Modifier.fillMaxWidth().testTag("studio_summary_strip"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            item {
+              StudioSummaryPill(
+                label = "المفضلة",
+                count = studioState.favoriteCount,
+                icon = Icons.Default.Favorite,
+                accent = errorAccent,
+                testTag = "summary_favorites_pill",
+                onClick = onOpenGalleryFavorites,
+              )
+            }
+            item {
+              StudioSummaryPill(
+                label = "القوالب",
+                count = studioState.templatesCount,
+                icon = Icons.Default.Style,
+                accent = primaryAccent,
+                testTag = "summary_templates_pill",
+                onClick = onOpenVideoEditor,
+              )
+            }
+            item {
+              StudioSummaryPill(
+                label = "الوصفات",
+                count = studioState.recipesCount,
+                icon = Icons.Default.Tune,
+                accent = secondaryAccent,
+                testTag = "summary_recipes_pill",
+                onClick = onOpenTaskCenter,
+              )
+            }
+            item {
+              StudioSummaryPill(
+                label = "السكريبتات",
+                count = studioState.scriptsCount,
+                icon = Icons.Default.Description,
+                accent = tertiaryAccent,
+                testTag = "summary_scripts_pill",
+                onClick = { onOpenCaptureStudio(0) },
+              )
+            }
+          }
+        }
+      }
+
+      item {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "أدوات الاستوديو",
+              style = MaterialTheme.typography.titleLarge,
+              color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+              text = "اختر القسم للوصول الفوري (${visibleTools.size} أداة متاحة)",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          IconButton(
+            onClick = {
+              showSearchBar = !showSearchBar
+              if (!showSearchBar) toolSearchQuery = ""
+            },
+            modifier = Modifier.size(48.dp).testTag("toggle_tool_search_btn"),
+          ) {
+            Icon(
+              imageVector = if (showSearchBar) Icons.Default.Close else Icons.Default.Search,
+              contentDescription = "بحث في الأدوات",
+              tint = MaterialTheme.colorScheme.primary,
             )
           }
         }
       }
 
       item {
-        SectionHeader(
-          title = "أدوات الاستوديو السريعة",
-          subtitle = "وصول فوري للمعرض الذكي، فحص التكرار والملفات الضخمة، والعتاد",
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          AnimatedVisibility(
+            visible = showSearchBar,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+          ) {
+            OutlinedTextField(
+              value = toolSearchQuery,
+              onValueChange = { toolSearchQuery = it },
+              placeholder = { Text("ابحث عن أداة: مونتاج، تحميل، ضغط، OCR، خزنة...") },
+              leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+              trailingIcon = {
+                if (toolSearchQuery.isNotEmpty()) {
+                  IconButton(onClick = { toolSearchQuery = "" }) {
+                    Icon(Icons.Default.Close, contentDescription = "مسح البحث")
+                  }
+                }
+              },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("studio_tool_search_field"),
+            )
+          }
+
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(StudioToolCategory.entries) { cat ->
+              FilterChip(
+                selected = selectedCategory == cat,
+                onClick = { selectedCategory = cat },
+                label = { Text(cat.labelAr, maxLines = 1) },
+                modifier = Modifier.testTag("tool_cat_${cat.name}"),
+              )
+            }
+          }
+        }
       }
 
-      item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+      if (visibleTools.isEmpty()) {
+        item {
+          Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
           ) {
-            QuickStudioActionTile(
-              title = "المعرض الذكي",
-              subtitle = "بحث وألبومات 4K/طولي",
-              icon = Icons.Default.VideoLibrary,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_gallery"),
-              onClick = onOpenGallery,
-            )
-            QuickStudioActionTile(
-              title = "مكتشف التكرار",
-              subtitle = "بصمة dHash و SHA-256",
-              icon = Icons.Default.ContentCopy,
-              accent = MaterialTheme.colorScheme.error,
-              modifier = Modifier.weight(1f).testTag("tile_duplicates"),
-              onClick = { onOpenInspectorTab(0) },
-            )
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(20.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text("لا توجد أداة مطابقة لبحثك", style = MaterialTheme.typography.titleMedium)
+              TextButton(
+                onClick = {
+                  toolSearchQuery = ""
+                  selectedCategory = StudioToolCategory.ALL
+                }
+              ) {
+                Text("عرض كل الأدوات")
+              }
+            }
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "الملفات الضخمة",
-              subtitle = "تنظيف المساحة المهدرة",
-              icon = Icons.Default.Analytics,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_large_files"),
-              onClick = { onOpenInspectorTab(1) },
-            )
-            QuickStudioActionTile(
-              title = "فاحص العتاد",
-              subtitle = "AV1 • HEVC • H.264",
-              icon = Icons.Default.Memory,
-              accent = MaterialTheme.colorScheme.tertiary,
-              modifier = Modifier.weight(1f).testTag("tile_codecs"),
-              onClick = onOpenCodecs,
-            )
+        }
+      } else {
+        val groupedByCat =
+          if (selectedCategory == StudioToolCategory.ALL && toolSearchQuery.isBlank()) {
+            StudioToolCategory.entries
+              .filter { it != StudioToolCategory.ALL }
+              .mapNotNull { cat ->
+                val list = visibleTools.filter { it.category == cat }
+                if (list.isEmpty()) null else cat to list
+              }
+          } else {
+            listOf(selectedCategory to visibleTools)
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "ربط مجلد SAF",
-              subtitle = "فحص مجلدات واتساب/الكاميرا",
-              icon = Icons.Default.FolderOpen,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_saf_scan"),
-              onClick = onPickScanFolder,
-            )
-            QuickStudioActionTile(
-              title = "التخزين والبيانات",
-              subtitle = "إحصائيات الاستهلاك",
-              icon = Icons.Default.Storage,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_storage_dashboard"),
-              onClick = { onOpenInspectorTab(2) },
-            )
+
+        groupedByCat.forEach { (cat, toolsInCat) ->
+          if (groupedByCat.size > 1) {
+            item(key = "header_${cat.name}") {
+              Text(
+                text = cat.labelAr,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp),
+              )
+            }
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "بوابة Wi-Fi + QR",
-              subtitle = "مشاركة ورفع وطابور عن بُعد",
-              icon = Icons.Default.Wifi,
-              accent = MaterialTheme.colorScheme.tertiary,
-              modifier = Modifier.weight(1f).testTag("tile_wifi_portal"),
-              onClick = onOpenWifiPortal,
-            )
-            QuickStudioActionTile(
-              title = "البث للتلفاز DLNA",
-              subtitle = "بث لاسلكي للشاشات الذكية",
-              icon = Icons.Default.Cast,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_dlna_caster"),
-              onClick = onOpenDlnaCaster,
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "مركز المهام والأتمتة",
-              subtitle = "سجل العمليات والوصفات",
-              icon = Icons.Default.AutoAwesome,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_task_center"),
-              onClick = onOpenTaskCenter,
-            )
-            QuickStudioActionTile(
-              title = "المشغل الاحترافي",
-              subtitle = "Media3 · PiP · ترجمة مزدوجة",
-              icon = Icons.Default.PlayCircle,
-              accent = MaterialTheme.colorScheme.tertiary,
-              modifier = Modifier.weight(1f).testTag("tile_pro_player"),
-              onClick = onOpenProPlayerLatest,
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "منظومة التحميل",
-              subtitle = "yt-dlp · DASH · HLS · القوائم",
-              icon = Icons.Default.Download,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_downloads_center"),
-              onClick = onOpenDownloadsCenter,
-            )
-            QuickStudioActionTile(
-              title = "المتصفح القانص",
-              subtitle = "اقتناص MP4/M3U8 ومنع الإعلانات",
-              icon = Icons.Default.Language,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_smart_browser"),
-              onClick = onOpenSmartBrowser,
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "المحرر متعدد المسارات",
-              subtitle = "Media3 · EIS · بروكسي 4K · Ripple",
-              icon = Icons.Default.MovieCreation,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_video_editor"),
-              onClick = onOpenVideoEditor,
-            )
-            QuickStudioActionTile(
-              title = "استوديو الصوت والإنتاج",
-              subtitle = "32-FFT · LUFS · TTS · Audiogram",
-              icon = Icons.Default.GraphicEq,
-              accent = MaterialTheme.colorScheme.tertiary,
-              modifier = Modifier.weight(1f).testTag("tile_audio_studio"),
-              onClick = onOpenAudioStudio,
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "صناعة المحتوى الآلية",
-              subtitle = "Slideshow · ملخص · تايم لابس · TTS",
-              icon = Icons.Default.PhotoLibrary,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_auto_content"),
-              onClick = { onOpenAutomationStudio(0) },
-            )
-            QuickStudioActionTile(
-              title = "الضغط والتغليف السريع",
-              subtitle = "H.265 · تقسيم · 16:9+9:16 · FastStart",
-              icon = Icons.Default.Compress,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_smart_compressor"),
-              onClick = { onOpenAutomationStudio(4) },
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "طبيب الفيديو والامتثال",
-              subtitle = "فحص • المنصات • المصغرات",
-              icon = Icons.Default.HealthAndSafety,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_video_doctor"),
-              onClick = { onOpenVideoDoctor(0) },
-            )
-            QuickStudioActionTile(
-              title = "الـ OCR والملصقات والخلفية",
-              subtitle = "GIF • WebP • PDF • HTML5",
-              icon = Icons.Default.DocumentScanner,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_ocr_stickers"),
-              onClick = { onOpenVideoDoctor(2) },
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "كاميرا المُلَقّن والتوثيق",
-              subtitle = "إملاء عربي • AE/AF • Peaking",
-              icon = Icons.Default.RecordVoiceOver,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_teleprompter_camera"),
-              onClick = { onOpenCaptureStudio(0) },
-            )
-            QuickStudioActionTile(
-              title = "مسجل الشاشة وعزل AI",
-              subtitle = "ردة الفعل • Slate • ML Kit",
-              icon = Icons.Default.ScreenShare,
-              accent = MaterialTheme.colorScheme.tertiary,
-              modifier = Modifier.weight(1f).testTag("tile_screen_recorder_ai"),
-              onClick = { onOpenCaptureStudio(1) },
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "الخزنة الخاصة وZIP مشفّر",
-              subtitle = "بصمة الإصبع • .nomedia • AES-256",
-              icon = Icons.Default.Lock,
-              accent = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.weight(1f).testTag("tile_private_vault"),
-              onClick = { onOpenSecurityVault(0) },
-            )
-            QuickStudioActionTile(
-              title = "التنظيف والنسخ الاحتياطي",
-              subtitle = "كاش ذكي • تشخيص • ZIP شامل",
-              icon = Icons.Default.CleaningServices,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_cleaner_backup"),
-              onClick = { onOpenSecurityVault(2) },
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickStudioActionTile(
-              title = "مشروع مونتاج جديد",
-              subtitle = "قوالب شخصية وحزم .zip",
-              icon = Icons.Default.Add,
-              accent = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.weight(1f).testTag("tile_new_editor_project"),
-              onClick = { showCreateDialog = true },
-            )
-            Spacer(modifier = Modifier.weight(1f))
+          val rows = toolsInCat.chunked(2)
+          items(rows, key = { row -> row.joinToString("_") { it.testTag } }) { pair ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              QuickStudioActionTile(
+                title = pair[0].title,
+                subtitle = pair[0].subtitle,
+                icon = pair[0].icon,
+                accent = pair[0].accent,
+                modifier = Modifier.weight(1f).testTag(pair[0].testTag),
+                onClick = pair[0].onClick,
+              )
+              if (pair.size > 1) {
+                QuickStudioActionTile(
+                  title = pair[1].title,
+                  subtitle = pair[1].subtitle,
+                  icon = pair[1].icon,
+                  accent = pair[1].accent,
+                  modifier = Modifier.weight(1f).testTag(pair[1].testTag),
+                  onClick = pair[1].onClick,
+                )
+              } else {
+                Spacer(modifier = Modifier.weight(1f))
+              }
+            }
           }
         }
       }
@@ -443,7 +672,7 @@ fun StudioHomeScreen(
       item {
         SectionHeader(
           title = "المشاريع والمسودات",
-          subtitle = "قاعدة بيانات Room المحلية نشطة (${studioState.projects.size} مشروع)",
+          subtitle = "مشاريعك المحفوظة محلياً (${studioState.projects.size} مشروع)",
           actionLabel = "+ مشروع جديد",
           onActionClick = { showCreateDialog = true },
         )
@@ -452,8 +681,7 @@ fun StudioHomeScreen(
       if (studioState.projects.isEmpty()) {
         item {
           Card(
-            colors =
-              CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
           ) {
             Row(
@@ -462,10 +690,7 @@ fun StudioHomeScreen(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "لا توجد مسودات بعد",
-                  style = MaterialTheme.typography.titleMedium,
-                )
+                Text("لا توجد مسودات بعد", style = MaterialTheme.typography.titleMedium)
                 Text(
                   text = "أنشئ مسودة مشروع فيديو لبدء المونتاج متعدد المسارات فوراً.",
                   style = MaterialTheme.typography.bodySmall,
@@ -494,35 +719,63 @@ fun StudioHomeScreen(
         }
       }
 
-      item {
-        SectionHeader(
-          title = "خارطة استوديو فيديوهاتك (14/14 مرحلة مكتملة)",
-          subtitle = "جميع المراحل مفعّلة بالكامل — اضغط لمعاينة تفاصيل أي مرحلة",
-        )
-      }
-
-      item {
-        LazyRow(
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          items(VidehatakRoadmap.phases, key = { it.phaseNumber }) { phase ->
-            RoadmapPreviewCard(
-              phase = phase,
-              onClick = { onOpenRoadmapModule(phase) },
-            )
-          }
-        }
-      }
-
       if (studioState.recentTasks.isNotEmpty()) {
         item {
           SectionHeader(
-            title = "سجل المهام الأخير",
-            subtitle = "توثيق تلقائي لعمليات الفحص والاستيراد",
+            title = "سجل العمليات الأخير",
+            subtitle = "توثيق تلقائي لعمليات التصدير والفحص والاستيراد",
           )
         }
         items(studioState.recentTasks, key = { it.id }) { task ->
           TaskLogRow(task = task)
+        }
+      }
+
+      item {
+        Card(
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable { showRoadmapGuide = !showRoadmapGuide }
+                  .padding(vertical = 4.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "دليل القدرات والمراحل المكتملة (${Formatters.wrapLtr("14/14")})",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+                Text(
+                  text = "اضغط لاستعراض كافة وحدات وتفاصيل المنظومة",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Icon(
+                imageVector =
+                  if (showRoadmapGuide) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = "عرض أو إخفاء الدليل",
+                tint = MaterialTheme.colorScheme.primary,
+              )
+            }
+            AnimatedVisibility(visible = showRoadmapGuide) {
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(VidehatakRoadmap.phases, key = { it.phaseNumber }) { phase ->
+                  RoadmapPreviewCard(
+                    phase = phase,
+                    onClick = { onOpenRoadmapModule(phase) },
+                  )
+                }
+              }
+            }
+          }
         }
       }
 
@@ -553,7 +806,7 @@ private fun StudioHeroBanner(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 224.dp)) {
       Image(
         painter = painterResource(id = R.drawable.img_studio_hero_1796939431461),
         contentDescription = "خلفية استوديو فيديوهاتك",
@@ -565,17 +818,12 @@ private fun StudioHeroBanner(
           Modifier.matchParentSize()
             .background(
               Brush.verticalGradient(
-                colors =
-                  listOf(
-                    Color(0xBB090D16),
-                    Color(0xDD090D16),
-                    Color(0xF5090D16),
-                  )
+                colors = listOf(Color(0xBB090D16), Color(0xDD090D16), Color(0xF5090D16))
               )
             )
       )
       Column(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp).padding(18.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 224.dp).padding(18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
         Row(
@@ -584,7 +832,7 @@ private fun StudioHeroBanner(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
-            text = "PHASE 14/14 · PRODUCTION READY & AUDITED",
+            text = "VIDEHATAK PRO STUDIO",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f, fill = false),
@@ -623,7 +871,7 @@ private fun StudioHeroBanner(
             color = Color.White,
           )
           Text(
-            text = "إدارة وسائط ذكية، كشف التكرار البصري عبر الإطارات، وفحص قدرات العتاد في مكان واحد.",
+            text = "مونتاج، تحميل متقدم، هندسة صوتية، وفحص جودة — بمخرجات منظمة وأداء محلي فائق.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color(0xFFCBD5E1),
             maxLines = 2,
@@ -709,6 +957,48 @@ private fun QuickStudioActionTile(
           overflow = TextOverflow.Ellipsis,
         )
       }
+    }
+  }
+}
+
+@Composable
+private fun StudioSummaryPill(
+  label: String,
+  count: Int,
+  icon: ImageVector,
+  accent: Color,
+  testTag: String,
+  onClick: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).testTag(testTag),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = label,
+        tint = accent,
+        modifier = Modifier.size(16.dp),
+      )
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+      )
+      LtrTechnicalText(
+        text = count.toString(),
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+        color = accent,
+        useMonospace = true,
+      )
     }
   }
 }
@@ -818,10 +1108,7 @@ private fun TaskLogRow(task: TaskLogEntity) {
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = task.title,
-          style = MaterialTheme.typography.titleSmall,
-        )
+        Text(text = task.title, style = MaterialTheme.typography.titleSmall)
         Text(
           text = task.details,
           style = MaterialTheme.typography.bodySmall,

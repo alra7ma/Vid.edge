@@ -1,8 +1,6 @@
 package com.example.editor.gl
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat

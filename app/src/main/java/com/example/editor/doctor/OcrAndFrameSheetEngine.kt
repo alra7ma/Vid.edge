@@ -1,14 +1,15 @@
 package com.example.editor.doctor
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
-import android.provider.DocumentsContract
+import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
-import com.example.editor.VideoChapter
 import com.example.editor.automation.AutomationOutputStorage
 import com.example.editor.automation.PersistedAutomationOutput
 import com.google.mlkit.vision.common.InputImage
@@ -18,8 +19,6 @@ import java.io.File
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -342,10 +341,19 @@ object OcrAndFrameSheetEngine {
     saveFolderUriString: String?,
   ): PersistedAutomationOutput? {
     if (!src.exists() || src.length() == 0L) return null
+    val isImage = mimeType.startsWith("image/")
+    val subfolder = if (isImage) "الصور_والملصقات" else "التقارير_والنصوص"
+
     if (!saveFolderUriString.isNullOrBlank()) {
-      val tree = runCatching { DocumentFile.fromTreeUri(context, saveFolderUriString.toUri()) }.getOrNull()
-      tree?.findFile(fileName)?.delete()
-      val doc = tree?.createFile(mimeType, fileName)
+      val root = runCatching { DocumentFile.fromTreeUri(context, saveFolderUriString.toUri()) }.getOrNull()
+      val targetDir =
+        root?.let { r ->
+          r.findFile(subfolder)?.takeIf { it.isDirectory }
+            ?: runCatching { r.createDirectory(subfolder) }.getOrNull()
+            ?: r
+        }
+      targetDir?.findFile(fileName)?.delete()
+      val doc = targetDir?.createFile(mimeType, fileName)
       if (doc != null) {
         val ok =
           runCatching {
@@ -359,7 +367,40 @@ object OcrAndFrameSheetEngine {
         }
       }
     }
-    val exportsDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply { mkdirs() }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val tableUri =
+        if (isImage) MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        else MediaStore.Downloads.EXTERNAL_CONTENT_URI
+      val relRoot =
+        if (isImage) Environment.DIRECTORY_PICTURES
+        else Environment.DIRECTORY_DOWNLOADS
+      val values =
+        ContentValues().apply {
+          put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+          put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+          put(MediaStore.MediaColumns.RELATIVE_PATH, "$relRoot/فيديوهاتك/$subfolder")
+          put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+      val mediaUri = runCatching { context.contentResolver.insert(tableUri, values) }.getOrNull()
+      if (mediaUri != null) {
+        val ok =
+          runCatching {
+            context.contentResolver.openOutputStream(mediaUri)?.use { out ->
+              src.inputStream().use { it.copyTo(out) }
+            }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            context.contentResolver.update(mediaUri, values, null, null)
+            true
+          }.getOrDefault(false)
+        if (ok) {
+          return PersistedAutomationOutput(mediaUri.toString(), fileName, src.length(), mimeType)
+        }
+      }
+    }
+
+    val exportsDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "exports/$subfolder").apply { mkdirs() }
     val dst = File(exportsDir, fileName)
     src.copyTo(dst, overwrite = true)
     return PersistedAutomationOutput(Uri.fromFile(dst).toString(), dst.name, dst.length(), mimeType, dst.absolutePath)

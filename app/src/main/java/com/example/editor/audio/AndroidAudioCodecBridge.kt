@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaCodec
@@ -22,15 +21,13 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
-import com.example.download.YoutubeDlExtractorService
+import com.example.editor.FfmpegRuntimeResolver
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
@@ -457,17 +454,6 @@ object AndroidAudioCodecBridge {
     }
   }
 
-  private fun findBundledFfmpegBinary(context: Context): File? {
-    YoutubeDlExtractorService.ensureInitialized(context)
-    val candidates =
-      listOf(
-        File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so"),
-        File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
-        File(context.filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
-      )
-    return candidates.firstOrNull { it.exists() && it.canExecute() }
-  }
-
   private fun tryFfmpegTranscode(
     context: Context,
     inputWav: File,
@@ -476,7 +462,7 @@ object AndroidAudioCodecBridge {
     metadata: AudioId3Metadata,
     coverArtBytes: ByteArray?,
   ): Boolean {
-    val bin = findBundledFfmpegBinary(context) ?: return false
+    if (FfmpegRuntimeResolver.findExecutable(context) == null) return false
     val coverTmp =
       if (coverArtBytes != null && coverArtBytes.isNotEmpty()) {
         File(context.cacheDir, "cover_${System.currentTimeMillis()}.jpg").apply { writeBytes(coverArtBytes) }
@@ -485,30 +471,20 @@ object AndroidAudioCodecBridge {
       }
 
     return try {
-      val cmd = mutableListOf(bin.absolutePath, "-y", "-i", inputWav.absolutePath)
+      val args = mutableListOf("-y", "-i", inputWav.absolutePath)
       if (coverTmp != null) {
-        cmd += listOf("-i", coverTmp.absolutePath, "-map", "0:a", "-map", "1:v", "-disposition:v", "attached_pic")
+        args += listOf("-i", coverTmp.absolutePath, "-map", "0:a", "-map", "1:v", "-disposition:v", "attached_pic")
       }
-      cmd += codecArgs
-      if (metadata.title.isNotBlank()) cmd += listOf("-metadata", "title=${metadata.title}")
-      if (metadata.artist.isNotBlank()) cmd += listOf("-metadata", "artist=${metadata.artist}")
-      if (metadata.album.isNotBlank()) cmd += listOf("-metadata", "album=${metadata.album}")
-      if (metadata.year.isNotBlank()) cmd += listOf("-metadata", "date=${metadata.year}")
-      if (metadata.genre.isNotBlank()) cmd += listOf("-metadata", "genre=${metadata.genre}")
-      if (metadata.comment.isNotBlank()) cmd += listOf("-metadata", "comment=${metadata.comment}")
-      cmd += outFile.absolutePath
+      args += codecArgs
+      if (metadata.title.isNotBlank()) args += listOf("-metadata", "title=${metadata.title}")
+      if (metadata.artist.isNotBlank()) args += listOf("-metadata", "artist=${metadata.artist}")
+      if (metadata.album.isNotBlank()) args += listOf("-metadata", "album=${metadata.album}")
+      if (metadata.year.isNotBlank()) args += listOf("-metadata", "date=${metadata.year}")
+      if (metadata.genre.isNotBlank()) args += listOf("-metadata", "genre=${metadata.genre}")
+      if (metadata.comment.isNotBlank()) args += listOf("-metadata", "comment=${metadata.comment}")
+      args += outFile.absolutePath
 
-      val pb = ProcessBuilder(cmd)
-      val libDir1 = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath
-      val libDir2 = context.applicationInfo.nativeLibraryDir
-      pb.environment()["LD_LIBRARY_PATH"] = "$libDir1:$libDir2"
-      pb.redirectErrorStream(true)
-      val proc = pb.start()
-      proc.inputStream.bufferedReader().readText()
-      val exit = proc.waitFor()
-      exit == 0 && outFile.exists() && outFile.length() > 0L
-    } catch (_: Exception) {
-      false
+      FfmpegRuntimeResolver.runCommand(context, args, outFile, initializeIfNeeded = false)
     } finally {
       coverTmp?.delete()
     }
@@ -521,7 +497,7 @@ object AndroidAudioCodecBridge {
     metadata: AudioId3Metadata,
     coverArtBytes: ByteArray?,
   ): Boolean {
-    val bin = findBundledFfmpegBinary(context) ?: return false
+    if (FfmpegRuntimeResolver.findExecutable(context) == null) return false
     val coverTmp =
       if (coverArtBytes != null && coverArtBytes.isNotEmpty()) {
         File(context.cacheDir, "cover_m4a_${System.currentTimeMillis()}.jpg").apply { writeBytes(coverArtBytes) }
@@ -529,25 +505,19 @@ object AndroidAudioCodecBridge {
         null
       }
     return try {
-      val cmd = mutableListOf(bin.absolutePath, "-y", "-i", srcFile.absolutePath)
+      val args = mutableListOf("-y", "-i", srcFile.absolutePath)
       if (coverTmp != null) {
-        cmd += listOf("-i", coverTmp.absolutePath, "-map", "0", "-map", "1", "-c", "copy", "-disposition:v:0", "attached_pic")
+        args += listOf("-i", coverTmp.absolutePath, "-map", "0", "-map", "1", "-c", "copy", "-disposition:v:0", "attached_pic")
       } else {
-        cmd += listOf("-c", "copy")
+        args += listOf("-c", "copy")
       }
-      if (metadata.title.isNotBlank()) cmd += listOf("-metadata", "title=${metadata.title}")
-      if (metadata.artist.isNotBlank()) cmd += listOf("-metadata", "artist=${metadata.artist}")
-      if (metadata.album.isNotBlank()) cmd += listOf("-metadata", "album=${metadata.album}")
-      if (metadata.year.isNotBlank()) cmd += listOf("-metadata", "date=${metadata.year}")
-      cmd += dstFile.absolutePath
+      if (metadata.title.isNotBlank()) args += listOf("-metadata", "title=${metadata.title}")
+      if (metadata.artist.isNotBlank()) args += listOf("-metadata", "artist=${metadata.artist}")
+      if (metadata.album.isNotBlank()) args += listOf("-metadata", "album=${metadata.album}")
+      if (metadata.year.isNotBlank()) args += listOf("-metadata", "date=${metadata.year}")
+      args += dstFile.absolutePath
 
-      val pb = ProcessBuilder(cmd)
-      pb.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
-      val proc = pb.start()
-      proc.inputStream.bufferedReader().readText()
-      proc.waitFor() == 0 && dstFile.exists() && dstFile.length() > 0L
-    } catch (_: Exception) {
-      false
+      FfmpegRuntimeResolver.runCommand(context, args, dstFile, initializeIfNeeded = false)
     } finally {
       coverTmp?.delete()
     }

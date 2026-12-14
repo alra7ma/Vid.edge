@@ -23,14 +23,12 @@ import androidx.core.net.toUri
 import com.example.R
 import com.example.editor.audio.AndroidAudioCodecBridge
 import com.example.editor.audio.AudioDspEngine
-import com.example.editor.audio.StereoPcmBuffer
 import com.example.editor.automation.AutomationOutputStorage
 import com.example.editor.automation.ContentCreationRenderEngine
 import com.example.editor.automation.PersistedAutomationOutput
 import com.example.network.QrCodeGenerator
 import java.io.File
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min

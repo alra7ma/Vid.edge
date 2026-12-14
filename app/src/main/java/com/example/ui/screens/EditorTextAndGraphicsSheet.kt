@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +69,6 @@ import com.example.editor.TimecodeStampConfig
 import com.example.editor.TimecodeStampStyle
 import com.example.editor.TimelineProjectState
 import com.example.editor.WatermarkConfig
-import com.example.ui.components.TechnicalBadge
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)

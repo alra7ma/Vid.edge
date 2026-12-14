@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -103,6 +102,31 @@ fun SmartGalleryScreen(
   var inspectedAsset by remember { mutableStateOf<MediaAsset?>(null) }
   var tagTargetAsset by remember { mutableStateOf<MediaAsset?>(null) }
   var deleteTargetAsset by remember { mutableStateOf<MediaAsset?>(null) }
+
+  val folderSummaries =
+    remember(state.allMedia) {
+      val priorityOrder =
+        listOf(
+          "المونتاج",
+          "الضغط_والتغليف",
+          "المحتوى_الآلي",
+          "التصوير_والتسجيل",
+          "طبيب_الفيديو",
+          "الاستوديو_الصوتي",
+          "Downloads",
+          "Live",
+        )
+      state.allMedia
+        .groupBy { it.folderName.ifBlank { "مكتبة الجهاز" } }
+        .mapValues { (_, items) -> items.size }
+        .entries
+        .sortedWith(
+          compareBy<Map.Entry<String, Int>> { entry ->
+            val idx = priorityOrder.indexOfFirst { p -> entry.key.contains(p, ignoreCase = true) }
+            if (idx >= 0) idx else priorityOrder.size
+          }.thenByDescending { it.value }
+        )
+    }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -214,6 +238,35 @@ fun SmartGalleryScreen(
               isSelected = state.filterState.selectedAlbum == album.type,
               onClick = { onSelectAlbum(album.type) },
             )
+          }
+        }
+      }
+
+      if (folderSummaries.size > 1) {
+        item {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+              text = "مجلدات المخرجات والمصادر",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              items(folderSummaries, key = { "folder_${it.key}" }) { (folder, count) ->
+                val isSelected = state.filterState.query == folder
+                FilterChip(
+                  selected = isSelected,
+                  onClick = { onQueryChange(if (isSelected) "" else folder) },
+                  leadingIcon = {
+                    Icon(
+                      imageVector = Icons.Default.FolderOpen,
+                      contentDescription = null,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  },
+                  label = { Text("$folder ($count)", maxLines = 1) },
+                )
+              }
+            }
           }
         }
       }
@@ -517,19 +570,31 @@ private fun MediaAssetCard(
               modifier = Modifier.padding(10.dp).size(24.dp),
             )
           }
-          Column(modifier = Modifier.weight(1f)) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
               text = asset.displayName,
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
-            Text(
-              text = asset.folderName,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.FolderOpen,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(13.dp),
+              )
+              Text(
+                text = asset.folderName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
         Row {

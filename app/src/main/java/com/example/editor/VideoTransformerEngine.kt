@@ -12,12 +12,8 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -49,7 +45,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -866,71 +861,21 @@ object VideoTransformerEngine {
     sourceTempFile: File,
     fileName: String,
     saveFolderUriString: String?,
-  ): VideoExportResult? =
-    withContext(Dispatchers.IO) {
-      if (!sourceTempFile.exists() || sourceTempFile.length() == 0L) return@withContext null
-
-      if (!saveFolderUriString.isNullOrBlank()) {
-        val treeDoc = runCatching { DocumentFile.fromTreeUri(context, saveFolderUriString.toUri()) }.getOrNull()
-        val targetDoc = treeDoc?.createFile("video/mp4", fileName)
-        if (targetDoc != null) {
-          val ok =
-            runCatching {
-              context.contentResolver.openOutputStream(targetDoc.uri)?.use { out ->
-                sourceTempFile.inputStream().use { input -> input.copyTo(out) }
-              }
-              true
-            }.getOrDefault(false)
-          if (ok) {
-            return@withContext VideoExportResult(
-              outputUriString = targetDoc.uri.toString(),
-              displayName = targetDoc.name ?: fileName,
-              sizeBytes = sourceTempFile.length(),
-            )
-          }
-        }
-      }
-
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val values =
-          android.content.ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/فيديوهاتك")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-          }
-        val uri =
-          runCatching {
-            context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-          }.getOrNull()
-        if (uri != null) {
-          val written =
-            runCatching {
-              context.contentResolver.openOutputStream(uri)?.use { out ->
-                sourceTempFile.inputStream().use { input -> input.copyTo(out) }
-              }
-              values.clear()
-              values.put(MediaStore.Video.Media.IS_PENDING, 0)
-              context.contentResolver.update(uri, values, null, null)
-              true
-            }.getOrDefault(false)
-          if (written) {
-            return@withContext VideoExportResult(
-              outputUriString = uri.toString(),
-              displayName = fileName,
-              sizeBytes = sourceTempFile.length(),
-            )
-          }
-        }
-      }
-
-      val exportsDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply { mkdirs() }
-      val destFile = File(exportsDir, fileName)
-      sourceTempFile.copyTo(destFile, overwrite = true)
-      VideoExportResult(
-        outputUriString = Uri.fromFile(destFile).toString(),
-        displayName = destFile.name,
-        sizeBytes = destFile.length(),
-      )
-    }
+  ): VideoExportResult? {
+    val persisted =
+      com.example.editor.automation.AutomationOutputStorage.persistVideoOutput(
+        context = context,
+        sourceTempFile = sourceTempFile,
+        fileName = fileName,
+        mimeType = "video/mp4",
+        saveFolderUriString = saveFolderUriString,
+        keepCacheCopy = false,
+        outputSubfolder = "المونتاج",
+      ) ?: return null
+    return VideoExportResult(
+      outputUriString = persisted.outputUriString,
+      displayName = persisted.displayName,
+      sizeBytes = persisted.sizeBytes,
+    )
+  }
 }

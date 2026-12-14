@@ -11,6 +11,7 @@ import android.media.MediaMuxer
 import android.os.Build
 import androidx.core.net.toUri
 import com.example.editor.AspectRatioPreset
+import com.example.editor.FfmpegRuntimeResolver
 import com.example.editor.automation.AutomationOutputStorage
 import com.example.editor.automation.CompressionConfig
 import com.example.editor.automation.CompressionPlatformPreset
@@ -452,27 +453,13 @@ object VideoDoctorAnalysisEngine {
     }
   }
 
-  private fun runFfmpegRepair(context: Context, src: File, dst: File): Boolean {
-    return runCatching {
-      val candidates = listOf(
-        File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so"),
-        File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
-        File(context.filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
-      )
-      val bin = candidates.firstOrNull { it.exists() && it.canExecute() } ?: return@runCatching false
-      val pb = ProcessBuilder(bin.absolutePath, "-y", "-err_detect", "ignore_err", "-i", src.absolutePath, "-c", "copy", "-movflags", "+faststart", dst.absolutePath)
-      val ld = listOf(
-        File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath,
-        File(context.filesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath,
-        context.applicationInfo.nativeLibraryDir,
-      ).joinToString(":")
-      pb.environment()["LD_LIBRARY_PATH"] = ld
-      pb.redirectErrorStream(true)
-      val p = pb.start()
-      p.inputStream.bufferedReader().readText()
-      p.waitFor() == 0 && dst.exists() && dst.length() > 0L
-    }.getOrDefault(false)
-  }
+  private fun runFfmpegRepair(context: Context, src: File, dst: File): Boolean =
+    FfmpegRuntimeResolver.runCommand(
+      context = context,
+      args = listOf("-y", "-err_detect", "ignore_err", "-i", src.absolutePath, "-c", "copy", "-movflags", "+faststart", dst.absolutePath),
+      outputFile = dst,
+      initializeIfNeeded = false,
+    )
 
   fun computeSha256(context: Context, uriString: String): String =
     runCatching {

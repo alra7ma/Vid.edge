@@ -138,6 +138,14 @@ fun SelfieSegmentationTab(
             }
           }
 
+          if (state.selfieSourceName.isNotBlank()) {
+            Text(
+              text = "الملف المحدد: ${state.selfieSourceName}",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+
           Text("وضع الخلفية", style = MaterialTheme.typography.labelLarge)
           FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SelfieBgMode.entries.forEach { mode ->

@@ -29,9 +29,6 @@ interface StudioDao {
   @Query("DELETE FROM projects WHERE id = :id")
   suspend fun deleteProject(id: Long)
 
-  @Query("SELECT COUNT(*) FROM projects")
-  fun observeProjectCount(): Flow<Int>
-
   @Query("SELECT * FROM personal_templates ORDER BY usageCount DESC, createdAt DESC")
   fun observeTemplates(): Flow<List<PersonalTemplateEntity>>
 
@@ -135,7 +132,4 @@ interface StudioDao {
 
   @Query("UPDATE teleprompter_scenes SET recordedTakeUri = :uri, takeCount = takeCount + 1 WHERE id = :sceneId")
   suspend fun updateSceneTake(sceneId: Long, uri: String)
-
-  @Update
-  suspend fun updateProject(project: ProjectEntity)
 }

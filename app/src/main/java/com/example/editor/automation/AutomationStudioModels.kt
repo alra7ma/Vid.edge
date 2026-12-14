@@ -300,14 +300,6 @@ enum class LosslessContainerFormat(val labelAr: String, val extension: String) {
 }
 
 @Serializable
-enum class LosslessToolType(val labelAr: String) {
-  REMUX_CONTAINER("تغيير الحاوية (MP4 / MKV / MOV)"),
-  REPLACE_AUDIO("استبدال الصوت السريع بدون ترميز الفيديو"),
-  FIX_ROTATION("إصلاح التدوير (0° / 90° / 180° / 270°)"),
-  FAST_START_MOOV("تهيئة MP4 للبث الفوري (Fast-Start moov)"),
-}
-
-@Serializable
 enum class BatchJobKind(val labelAr: String) {
   BATCH_COMPRESS("ضغط جماعي ذكي"),
   MULTI_ASPECT_EXPORT("تصدير متعدد المقاسات (16:9 + 9:16 + 1:1)"),

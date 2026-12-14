@@ -1,10 +1,8 @@
 package com.example.editor
 
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.pow
 
 data class EvaluatedTransform(
   val posX: Float = 0f,

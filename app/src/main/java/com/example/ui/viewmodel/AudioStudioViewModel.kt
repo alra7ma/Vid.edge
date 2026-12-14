@@ -4,11 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -22,6 +19,7 @@ import com.example.data.repository.MediaRepository
 import com.example.data.repository.SettingsRepository
 import com.example.domain.model.MediaAsset
 import com.example.editor.EditorSubtitleCue
+import com.example.editor.automation.AutomationOutputStorage
 import com.example.editor.audio.AndroidAudioCodecBridge
 import com.example.editor.audio.AndroidTtsSynthesisBridge
 import com.example.editor.audio.AudioAnalysisReport
@@ -767,45 +765,15 @@ class AudioStudioViewModel(
   }
 
   private suspend fun persistMp4ToUserStorage(tempMp4: File, fileName: String, saveFolderUri: String?): String? =
-    withContext(Dispatchers.IO) {
-      val ctx = getApplication<Application>()
-      if (!saveFolderUri.isNullOrBlank()) {
-        val doc = runCatching { DocumentFile.fromTreeUri(ctx, saveFolderUri.toUri())?.createFile("video/mp4", fileName) }.getOrNull()
-        if (doc != null) {
-          val ok =
-            runCatching {
-              ctx.contentResolver.openOutputStream(doc.uri)?.use { out -> tempMp4.inputStream().use { it.copyTo(out) } }
-              true
-            }.getOrDefault(false)
-          if (ok) return@withContext doc.uri.toString()
-        }
-      }
-      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-        val values =
-          android.content.ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/فيديوهاتك")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-          }
-        val uri = runCatching { ctx.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()
-        if (uri != null) {
-          val ok =
-            runCatching {
-              ctx.contentResolver.openOutputStream(uri)?.use { out -> tempMp4.inputStream().use { it.copyTo(out) } }
-              values.clear()
-              values.put(MediaStore.Video.Media.IS_PENDING, 0)
-              ctx.contentResolver.update(uri, values, null, null)
-              true
-            }.getOrDefault(false)
-          if (ok) return@withContext uri.toString()
-        }
-      }
-      val outDir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "exports").apply { mkdirs() }
-      val dst = File(outDir, fileName)
-      tempMp4.copyTo(dst, overwrite = true)
-      Uri.fromFile(dst).toString()
-    }
+    AutomationOutputStorage.persistVideoOutput(
+      context = getApplication<Application>(),
+      sourceTempFile = tempMp4,
+      fileName = fileName,
+      mimeType = "video/mp4",
+      saveFolderUriString = saveFolderUri,
+      keepCacheCopy = false,
+      outputSubfolder = "استوديو_الصوت",
+    )?.outputUriString
 
   private suspend fun setActiveBuffer(
     buffer: StereoPcmBuffer,

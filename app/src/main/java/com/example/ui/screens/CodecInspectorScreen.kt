@@ -42,7 +42,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.HardwareCodecInfo
-import com.example.domain.util.Formatters
 import com.example.ui.components.LtrTechnicalText
 import com.example.ui.components.LuxuryKpiCard
 import com.example.ui.components.SectionHeader

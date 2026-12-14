@@ -23,7 +23,6 @@ import com.example.security.DeviceHealthSnapshot
 import com.example.security.DiagnosticExportResult
 import com.example.security.EncryptedShareAndBackupEngine
 import com.example.security.EncryptedShareResult
-import com.example.security.FloatingToolboxService
 import com.example.security.PrivateVaultEngine
 import com.example.security.StorageCleanerAndDiagnosticsEngine
 import com.example.security.ThermalAndBatteryGuard
@@ -48,7 +47,6 @@ data class SecurityAndAdminUiState(
   val lastDiagnosticExport: DiagnosticExportResult? = null,
   val lastBackupSummary: BackupRestoreSummary? = null,
   val taskLogsCount: Int = 0,
-  val floatingServiceRunning: Boolean = false,
   val isBusy: Boolean = false,
   val statusMessage: String? = null,
 )
@@ -83,11 +81,6 @@ class SecurityAndAdminViewModel(
     viewModelScope.launch {
       mediaDao.observeTaskLogs().collect { logs ->
         _uiState.update { it.copy(taskLogsCount = logs.size) }
-      }
-    }
-    viewModelScope.launch {
-      FloatingToolboxService.isRunning.collect { running ->
-        _uiState.update { it.copy(floatingServiceRunning = running) }
       }
     }
     refreshDeviceHealth()

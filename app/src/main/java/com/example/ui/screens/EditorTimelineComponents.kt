@@ -72,7 +72,6 @@ import com.example.editor.TimelineClip
 import com.example.editor.TimelineEngine
 import com.example.editor.TimelineProjectState
 import com.example.editor.TrackType
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Path

@@ -43,10 +43,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.editor.automation.AutomationOutputStorage
 import java.io.File
-import java.nio.ByteBuffer
-import java.util.Locale
 import kotlin.math.max
-import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

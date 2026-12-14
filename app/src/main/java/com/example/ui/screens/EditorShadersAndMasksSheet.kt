@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -61,7 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.editor.BlendModeType
 import com.example.editor.ChromaScreenPreset
@@ -77,7 +75,6 @@ import com.example.editor.TrackType
 import com.example.editor.TransitionType
 import com.example.editor.VideoScopeData
 import com.example.ui.components.TechnicalBadge
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
