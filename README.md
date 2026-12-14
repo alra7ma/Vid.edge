@@ -1,4 +1,4 @@
-# فيديوهاتك (Videhatak Studio)
+# فيديوهاتك edge (Videhatak Edge)
 
 تطبيق أندرويد عربي متكامل (**RTL**) لإنتاج الفيديو والهندسة الصوتية والتصوير الذكي وإدارة الوسائط والأمان، مبني بـ **Kotlin + Jetpack Compose + Material Design 3** بمعمارية **Clean Architecture + MVVM** (`com.aistudio.videhatak.kxmpzq`).
 

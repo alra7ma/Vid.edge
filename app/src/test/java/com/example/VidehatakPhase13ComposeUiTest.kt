@@ -64,7 +64,7 @@ class VidehatakPhase13ComposeUiTest {
       }
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("استوديو فيديوهاتك").assertIsDisplayed()
+    composeTestRule.onNodeWithText("استوديو فيديوهاتك edge").assertIsDisplayed()
     composeTestRule
       .onNodeWithTag("hero_import_video_button")
       .assertIsDisplayed()

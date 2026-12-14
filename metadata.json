@@ -1,5 +1,5 @@
 {
-  "name": "فيديوهاتك",
+  "name": "فيديوهاتك edge",
   "description": "استوديو إنتاج وتنظيم ومعالجة الفيديو الذكي باللغة العربية مع معرض ذكي ومكتشف التكرار البصري وفاحص قدرات العتاد.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

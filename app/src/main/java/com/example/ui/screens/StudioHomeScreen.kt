@@ -832,7 +832,7 @@ private fun StudioHeroBanner(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           TechnicalBadge(
-            text = "VIDEHATAK PRO STUDIO",
+            text = "VIDEHATAK EDGE STUDIO",
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f, fill = false),
@@ -866,7 +866,7 @@ private fun StudioHeroBanner(
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
-            text = "استوديو فيديوهاتك",
+            text = "استوديو فيديوهاتك edge",
             style = MaterialTheme.typography.headlineMedium,
             color = Color.White,
           )

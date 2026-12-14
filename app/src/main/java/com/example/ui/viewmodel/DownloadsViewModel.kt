@@ -39,7 +39,6 @@ import kotlinx.coroutines.withContext
 data class DownloadsUiState(
   val settings: AppSettings = AppSettings(),
   val urlInput: String = "",
-  val activeCookie: String = "",
   val isExtracting: Boolean = false,
   val extractedDetails: ExtractedMediaDetails? = null,
   val downloads: List<DownloadRecordEntity> = emptyList(),
@@ -80,7 +79,7 @@ class DownloadsViewModel(
         studioDao.observeClipboardHistory(),
         studioDao.observePlaylistSubscriptions(),
         combine(
-          combine(urlInput, activeCookie, isExtracting) { u, c, ext -> Triple(u, c, ext) },
+          combine(urlInput, isExtracting) { u, ext -> u to ext },
           extractedDetails,
           combine(liveRecordingActive, liveRecordingUrl, liveRecordingLog) { a, u, l -> Triple(a, u, l) },
           combine(isCheckingSubs, statusMessage) { c, m -> c to m },
@@ -91,8 +90,7 @@ class DownloadsViewModel(
         DownloadsUiState(
           settings = settings,
           urlInput = aux.uce.first,
-          activeCookie = aux.uce.second,
-          isExtracting = aux.uce.third,
+          isExtracting = aux.uce.second,
           extractedDetails = aux.details,
           downloads = downloads,
           clipboardHistory = history,
@@ -632,7 +630,7 @@ class DownloadsViewModel(
   }
 
   private data class AuxDownloadState(
-    val uce: Triple<String, String, Boolean>,
+    val uce: Pair<String, Boolean>,
     val details: ExtractedMediaDetails?,
     val live: Triple<Boolean, String, String>,
     val subMsg: Pair<Boolean, String?>,

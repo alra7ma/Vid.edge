@@ -901,7 +901,7 @@ class VideoEditorViewModel(
   fun addProceduralBackgroundClip(type: ProceduralBgType, durationMs: Long = 3000L, trackType: TrackType = TrackType.MAIN_VIDEO) =
     colorVisionDelegate.addProceduralBackgroundClip(type, durationMs, trackType)
 
-  fun updateProjectOverlays(pushUndo: Boolean = true, transform: (TimelineProjectState) -> TimelineProjectState) {
+  internal fun updateProjectOverlays(pushUndo: Boolean = true, transform: (TimelineProjectState) -> TimelineProjectState) {
     val next = transform(_uiState.value.project)
     applyStateInternal(next, pushUndo = pushUndo, scheduleSave = true)
     scheduleLiveEffectsSync()

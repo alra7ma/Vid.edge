@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Videhatak"
+rootProject.name = "Videhatak Edge"
 
 include(":app")
