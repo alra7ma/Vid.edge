@@ -379,7 +379,7 @@ object OcrAndFrameSheetEngine {
         ContentValues().apply {
           put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
           put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-          put(MediaStore.MediaColumns.RELATIVE_PATH, "$relRoot/فيديوهاتك/$subfolder")
+          put(MediaStore.MediaColumns.RELATIVE_PATH, "$relRoot/فيديوهاتك edge/$subfolder")
           put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
       val mediaUri = runCatching { context.contentResolver.insert(tableUri, values) }.getOrNull()

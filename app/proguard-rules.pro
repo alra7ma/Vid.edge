@@ -30,25 +30,27 @@
 -keep @androidx.room.Entity class *
 -dontwarn androidx.room.paging.**
 
-# youtubedl-android & FFmpeg wrapper
--keep class com.yausername.** { *; }
+# youtubedl-android & FFmpeg wrapper (JNI / reflection entry points)
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
 -dontwarn com.yausername.**
 
-# ML Kit Vision (Face, Object, OCR, Selfie Segmentation)
--keep class com.google.mlkit.** { *; }
+# ML Kit / Media3 / Zip4j / Biometric ship their own consumer ProGuard rules inside AARs.
+# Avoiding blanket `{ *; }` keeps lets R8 tree-shake unused classes and shrink Release DEX size.
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
-
-# Media3 / ExoPlayer / Transformer
--keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
-
-# OkHttp / Zip4j / Biometric / ZXing
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
--keep class net.lingala.zip4j.** { *; }
 -dontwarn net.lingala.zip4j.**
--keep class androidx.biometric.** { *; }
+
+# Strip verbose/debug/info logs from Release bytecode
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

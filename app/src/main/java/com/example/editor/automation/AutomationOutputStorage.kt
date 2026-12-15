@@ -224,7 +224,7 @@ object AutomationOutputStorage {
     fileName: String,
     mimeType: String = "video/mp4",
     saveFolderUriString: String? = null,
-    keepCacheCopy: Boolean = true,
+    keepCacheCopy: Boolean = false,
     outputSubfolder: String = inferOutputSubfolder(fileName),
   ): PersistedAutomationOutput? =
     withContext(Dispatchers.IO) {
@@ -272,7 +272,7 @@ object AutomationOutputStorage {
           ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Video.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/فيديوهاتك/$outputSubfolder")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/فيديوهاتك edge/$outputSubfolder")
             put(MediaStore.Video.Media.IS_PENDING, 1)
           }
         val uri = runCatching { context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()

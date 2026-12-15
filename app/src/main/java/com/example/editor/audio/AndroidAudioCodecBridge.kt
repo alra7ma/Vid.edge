@@ -593,7 +593,7 @@ object AndroidAudioCodecBridge {
           android.content.ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Audio.Media.MIME_TYPE, format.mimeType)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/فيديوهاتك")
+            put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/فيديوهاتك edge/الاستوديو_الصوتي")
             put(MediaStore.Audio.Media.IS_PENDING, 1)
           }
         val uri =

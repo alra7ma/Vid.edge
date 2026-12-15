@@ -125,6 +125,12 @@ android {
         "kotlin-tooling-metadata.json",
         "**/third_party_licenses*",
         "**/third_party_license_metadata",
+        "**/*.proto",
+        "google/protobuf/**",
+        "META-INF/*.version",
+        "META-INF/CHANGES",
+        "META-INF/README*",
+        "META-INF/maven/**",
       )
     }
   }
@@ -157,7 +163,7 @@ dependencies {
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.video)
   implementation(libs.androidx.camera.view)
-  implementation(libs.androidx.compose.material.icons.core)
+  // implementation(libs.androidx.compose.material.icons.core) // Included via material-icons-extended
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
