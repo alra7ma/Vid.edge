@@ -2,6 +2,7 @@ package com.example.ui.navigation
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -9,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
@@ -26,7 +28,6 @@ import com.example.ui.screens.DownloadsCenterScreen
 import com.example.ui.screens.InspectorHubScreen
 import com.example.ui.screens.MediaSnifferWebViewScreen
 import com.example.ui.screens.ProPlayerScreen
-import com.example.ui.screens.RoadmapModulePreviewScreen
 import com.example.ui.screens.SecurityVaultAndBackupScreen
 import com.example.ui.screens.SettingsPermissionsScreen
 import com.example.ui.screens.SmartGalleryScreen
@@ -103,44 +104,42 @@ fun VidehatakNavHost(
           navigateTop(AppRoute.SmartGallery)
         },
         onOpenInspectorTab = { tab ->
-          navController.navigate(AppRoute.InspectorHub(initialTab = tab)) {
-            launchSingleTop = true
-          }
+          navController.navigateSingleTop(AppRoute.InspectorHub(initialTab = tab))
         },
         onOpenCodecs = { navigateTop(AppRoute.CodecInspector) },
         onOpenSettings = { navigateTop(AppRoute.SettingsPermissions) },
-        onOpenWifiPortal = { navController.navigate(AppRoute.WifiPortal) },
-        onOpenDlnaCaster = { navController.navigate(AppRoute.DlnaCaster) },
-        onOpenTaskCenter = { navController.navigate(AppRoute.TaskCenter(0)) },
+        onOpenWifiPortal = { navController.navigateSingleTop(AppRoute.WifiPortal) },
+        onOpenDlnaCaster = { navController.navigateSingleTop(AppRoute.DlnaCaster) },
+        onOpenTaskCenter = { navController.navigateSingleTop(AppRoute.TaskCenter(0)) },
         onOpenDownloadsCenter = { navigateTop(AppRoute.DownloadsCenter) },
-        onOpenSmartBrowser = { navController.navigate(AppRoute.MediaSnifferBrowser()) },
+        onOpenSmartBrowser = { navController.navigateSingleTop(AppRoute.MediaSnifferBrowser()) },
         onOpenVideoEditor = {
-          navController.navigate(AppRoute.VideoEditor(projectId = 0L, initialTitle = "مشروع مونتاج جديد"))
+          navController.navigateSingleTop(AppRoute.VideoEditor(projectId = 0L, initialTitle = "مشروع مونتاج جديد"))
         },
         onOpenAudioStudio = {
-          navController.navigate(AppRoute.AudioStudio)
+          navController.navigateSingleTop(AppRoute.AudioStudio)
         },
         onOpenAutomationStudio = { tab ->
           ensureNotificationPermission()
-          navController.navigate(AppRoute.AutomationStudio(initialTab = tab))
+          navController.navigateSingleTop(AppRoute.AutomationStudio(initialTab = tab))
         },
         onOpenVideoDoctor = { tab ->
-          navController.navigate(AppRoute.VideoDoctor(initialTab = tab))
+          navController.navigateSingleTop(AppRoute.VideoDoctor(initialTab = tab))
         },
         onOpenCaptureStudio = { tab ->
           ensureNotificationPermission()
-          navController.navigate(AppRoute.CaptureStudio(initialTab = tab))
+          navController.navigateSingleTop(AppRoute.CaptureStudio(initialTab = tab))
         },
         onOpenSecurityVault = { tab ->
-          navController.navigate(AppRoute.SecurityVault(initialTab = tab))
+          navController.navigateSingleTop(AppRoute.SecurityVault(initialTab = tab))
         },
         onOpenProjectInEditor = { proj ->
-          navController.navigate(AppRoute.VideoEditor(projectId = proj.id, initialTitle = proj.title))
+          navController.navigateSingleTop(AppRoute.VideoEditor(projectId = proj.id, initialTitle = proj.title))
         },
         onOpenProPlayerLatest = {
           val firstAsset = inspectorState.allMedia.firstOrNull()
           if (firstAsset != null) {
-            navController.navigate(
+            navController.navigateSingleTop(
               AppRoute.ProPlayer(
                 uriString = firstAsset.uriString,
                 title = firstAsset.displayName,
@@ -154,15 +153,6 @@ fun VidehatakNavHost(
           studioVm.createDraftProject(title, res, ratio)
         },
         onDeleteProject = { id -> studioVm.deleteProject(id) },
-        onOpenRoadmapModule = { phase ->
-          navController.navigate(
-            AppRoute.RoadmapModulePreview(
-              phaseNumber = phase.phaseNumber,
-              title = phase.title,
-              description = phase.description,
-            )
-          )
-        },
       )
     }
 
@@ -185,13 +175,13 @@ fun VidehatakNavHost(
         onRemoveTag = inspectorVm::removeTag,
         onDeleteAsset = inspectorVm::deleteAsset,
         onPlayAsset = { asset ->
-          navController.navigate(
+          navController.navigateSingleTop(
             AppRoute.ProPlayer(uriString = asset.uriString, title = asset.displayName)
           )
         },
         onEditAsset = { asset ->
           editorVm.addMediaAsset(asset)
-          navController.navigate(AppRoute.VideoEditor(projectId = 0L, initialTitle = asset.displayName))
+          navController.navigateSingleTop(AppRoute.VideoEditor(projectId = 0L, initialTitle = asset.displayName))
         },
       )
     }
@@ -234,7 +224,7 @@ fun VidehatakNavHost(
             .edit()
             .putString("app_language", lang)
             .apply()
-          (context as? Activity)?.recreate()
+          context.findActivity()?.recreate()
         },
         onExportDefaultsChange = studioVm::setDefaultExportPreferences,
         onThermalAndChargingChange = studioVm::setThermalAndBatteryGuard,
@@ -261,7 +251,7 @@ fun VidehatakNavHost(
           studioVm.updateQuickNetworkPrefs(wifi, doh, host, port)
         },
         onOpenSecurityVault = { tab ->
-          navController.navigate(AppRoute.SecurityVault(initialTab = tab))
+          navController.navigateSingleTop(AppRoute.SecurityVault(initialTab = tab))
         },
       )
     }
@@ -272,7 +262,7 @@ fun VidehatakNavHost(
         viewModel = securityVm,
         initialTab = args.initialTab,
         onPlayVaultVideo = { uri, title ->
-          navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+          navController.navigateSingleTop(AppRoute.ProPlayer(uriString = uri, title = title))
         },
         onUpdateThermalAndCharging = studioVm::setThermalAndBatteryGuard,
         onBack = { navController.popBackStack() },
@@ -281,19 +271,23 @@ fun VidehatakNavHost(
 
     composable<AppRoute.ProPlayer> { backStack ->
       val args = backStack.toRoute<AppRoute.ProPlayer>()
+      DisposableEffect(args.uriString) {
+        onDispose {
+          if (args.uriString.contains("vault_play")) {
+            PrivateVaultEngine.clearDecryptedPlaybackCache(context)
+          }
+        }
+      }
       ProPlayerScreen(
         viewModel = playerVm,
         initialUri = args.uriString,
         initialTitle = args.title,
         onSendToEditor = { uri, title ->
-          navController.navigate(
+          navController.navigateSingleTop(
             AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
           )
         },
         onBack = {
-          if (args.uriString.contains("vault_play")) {
-            PrivateVaultEngine.clearDecryptedPlaybackCache(context)
-          }
           navController.popBackStack()
         },
       )
@@ -357,7 +351,7 @@ fun VidehatakNavHost(
           downloadsVm.importBatchTxt(uri)
         },
         onOpenSmartBrowser = { url ->
-          navController.navigate(AppRoute.MediaSnifferBrowser(initialUrl = url))
+          navController.navigateSingleTop(AppRoute.MediaSnifferBrowser(initialUrl = url))
         },
         onStartLiveRecording = { url, title ->
           ensureNotificationPermission()
@@ -371,10 +365,10 @@ fun VidehatakNavHost(
         },
         onDeleteDownload = downloadsVm::deleteDownloadRecord,
         onPlayDownloadedFile = { uri, title ->
-          navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+          navController.navigateSingleTop(AppRoute.ProPlayer(uriString = uri, title = title))
         },
         onEditDownloadedFile = { uri, title ->
-          navController.navigate(
+          navController.navigateSingleTop(
             AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
           )
         },
@@ -419,10 +413,10 @@ fun VidehatakNavHost(
         initialTitle = args.initialTitle.takeIf { it.isNotBlank() },
         seedMediaUri = args.seedMediaUri.takeIf { it.isNotBlank() },
         onPlayExportedVideo = { uri, title ->
-          navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+          navController.navigateSingleTop(AppRoute.ProPlayer(uriString = uri, title = title))
         },
         onOpenAudioStudio = {
-          navController.navigate(AppRoute.AudioStudio)
+          navController.navigateSingleTop(AppRoute.AudioStudio)
         },
         onBack = { navController.popBackStack() },
       )
@@ -432,11 +426,11 @@ fun VidehatakNavHost(
       AudioStudioScreen(
         viewModel = audioVm,
         onPlayVideo = { uri, title ->
-          navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+          navController.navigateSingleTop(AppRoute.ProPlayer(uriString = uri, title = title))
         },
         onSendAudioToEditor = { uri, title ->
           editorVm.addExternalAudioToDraft(uri, title)
-          navController.navigate(AppRoute.VideoEditor(projectId = 0L, initialTitle = "مشروع صوتي"))
+          navController.navigateSingleTop(AppRoute.VideoEditor(projectId = 0L, initialTitle = "مشروع صوتي"))
         },
         onBack = { navController.popBackStack() },
       )
@@ -448,10 +442,10 @@ fun VidehatakNavHost(
         viewModel = automationVm,
         initialTab = args.initialTab,
         onPlayVideo = { uri, title ->
-          navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+          navController.navigateSingleTop(AppRoute.ProPlayer(uriString = uri, title = title))
         },
         onSendVideoToEditor = { uri, title ->
-          navController.navigate(
+          navController.navigateSingleTop(
             AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
           )
         },
@@ -465,10 +459,10 @@ fun VidehatakNavHost(
         viewModel = doctorVm,
         initialTab = args.initialTab,
         onPlayVideo = { uri, title ->
-          navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+          navController.navigateSingleTop(AppRoute.ProPlayer(uriString = uri, title = title))
         },
         onSendVideoToEditor = { uri, title ->
-          navController.navigate(
+          navController.navigateSingleTop(
             AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
           )
         },
@@ -482,25 +476,28 @@ fun VidehatakNavHost(
         viewModel = captureVm,
         initialTab = args.initialTab,
         onPlayVideo = { uri, title ->
-          navController.navigate(AppRoute.ProPlayer(uriString = uri, title = title))
+          navController.navigateSingleTop(AppRoute.ProPlayer(uriString = uri, title = title))
         },
         onSendVideoToEditor = { uri, title ->
-          navController.navigate(
+          navController.navigateSingleTop(
             AppRoute.VideoEditor(projectId = 0L, initialTitle = title, seedMediaUri = uri)
           )
         },
         onBack = { navController.popBackStack() },
       )
     }
-
-    composable<AppRoute.RoadmapModulePreview> { backStack ->
-      val args = backStack.toRoute<AppRoute.RoadmapModulePreview>()
-      RoadmapModulePreviewScreen(
-        phaseNumber = args.phaseNumber,
-        title = args.title,
-        description = args.description,
-        onBack = { navController.popBackStack() },
-      )
-    }
   }
+}
+
+private fun NavHostController.navigateSingleTop(route: AppRoute) {
+  navigate(route) { launchSingleTop = true }
+}
+
+private fun Context.findActivity(): Activity? {
+  var current: Context = this
+  while (current is ContextWrapper) {
+    if (current is Activity) return current
+    current = current.baseContext
+  }
+  return null
 }

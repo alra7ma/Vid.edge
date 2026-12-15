@@ -9,7 +9,6 @@ import com.example.editor.automation.MoovPlacementStatus
 import com.example.editor.automation.Mp4FastStartRelocator
 import com.example.editor.automation.VideoCodecChoice
 import com.example.editor.automation.VideoSplitMode
-import com.example.ui.navigation.VidehatakRoadmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -221,11 +220,6 @@ class VidehatakPhase8Test {
     }
   }
 
-  @Test
-  fun roadmapMarksPhaseEightAsCompleted() {
-    val phase8 = VidehatakRoadmap.phases.first { it.phaseNumber == 8 }
-    assertTrue("Phase 8 should be marked completed in VidehatakRoadmap", phase8.isCompleted)
-  }
 
   private fun findAsciiTag(haystack: ByteArray, tag: String): Int {
     val needle = tag.toByteArray(StandardCharsets.US_ASCII)

@@ -107,6 +107,8 @@ fun CameraXTimeLapseCaptureTab(
   var useFrontCamera by remember { mutableStateOf(false) }
   var cameraEnabled by remember { mutableStateOf(false) }
   var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
+  var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+  var captureErrorMsg by remember { mutableStateOf<String?>(null) }
 
   val captureDir = remember { File(context.cacheDir, "stop_motion_frames").apply { mkdirs() } }
   val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
@@ -121,10 +123,13 @@ fun CameraXTimeLapseCaptureTab(
         mainExecutor,
         object : ImageCapture.OnImageSavedCallback {
           override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+            captureErrorMsg = null
             onFrameCaptured(Uri.fromFile(outFile).toString())
           }
 
-          override fun onError(exception: ImageCaptureException) {}
+          override fun onError(exception: ImageCaptureException) {
+            captureErrorMsg = "تعذر التقاط الإطار: ${exception.localizedMessage ?: exception.imageCaptureError}"
+          }
         },
       )
     }
@@ -173,6 +178,7 @@ fun CameraXTimeLapseCaptureTab(
               providerFuture.addListener(
                 {
                   val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
+                  cameraProviderRef = provider
                   val preview = Preview.Builder().build().also {
                     it.surfaceProvider = previewView.surfaceProvider
                   }
@@ -191,7 +197,7 @@ fun CameraXTimeLapseCaptureTab(
             }
             DisposableEffect(Unit) {
               onDispose {
-                runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+                runCatching { cameraProviderRef?.unbindAll() }
               }
             }
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
@@ -241,6 +247,14 @@ fun CameraXTimeLapseCaptureTab(
               }
             }
           }
+        }
+
+        captureErrorMsg?.let { errMsg ->
+          Text(
+            text = errMsg,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+          )
         }
 
         if (cameraEnabled && hasCameraPermission) {

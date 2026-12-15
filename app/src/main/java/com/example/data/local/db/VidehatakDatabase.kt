@@ -58,7 +58,6 @@ abstract class VidehatakDatabase : RoomDatabase() {
                 VidehatakDatabase::class.java,
                 "videhatak_studio.db",
               )
-              .fallbackToDestructiveMigration(dropAllTables = true)
               .build()
               .also { instance = it }
         }

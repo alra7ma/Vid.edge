@@ -214,7 +214,7 @@ object HlsM3u8Downloader {
       }
 
       // Copy directly to output container (playable by Media3 & Android muxers); if extractor can remux fMP4, use it cleanly
-      val remuxed = DashLocalMuxerEngine.muxVideoAndAudioToMp4(rawTs, rawTs, outputMergedFile)
+      val remuxed = DashLocalMuxerEngine.remuxSingleFileToMp4(rawTs, outputMergedFile)
       if (!remuxed || !outputMergedFile.exists() || outputMergedFile.length() == 0L) {
         rawTs.copyTo(outputMergedFile, overwrite = true)
       }

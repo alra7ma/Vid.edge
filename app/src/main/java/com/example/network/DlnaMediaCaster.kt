@@ -2,13 +2,16 @@ package com.example.network
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.URL
+import java.net.Socket
+import java.net.URI
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +33,7 @@ object DlnaMediaCaster {
 
   private const val SSDP_ADDRESS = "239.255.255.250"
   private const val SSDP_PORT = 1900
+  private const val MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024
 
   suspend fun discoverSmartTvs(context: Context, timeoutMs: Int = 3_200): List<DlnaDevice> =
     withContext(Dispatchers.IO) {
@@ -80,7 +84,11 @@ object DlnaMediaCaster {
             }.getOrDefault(false)
           if (!received) continue
           val resp = String(packet.data, 0, packet.length, Charsets.UTF_8)
-          extractHeader(resp, "LOCATION")?.let { locations.add(it) }
+          extractHeader(resp, "LOCATION")?.let { loc ->
+            if (isAllowedLanUrl(loc)) {
+              locations.add(loc)
+            }
+          }
         }
       } catch (_: Exception) {
         // Network unavailable or multicast blocked
@@ -143,9 +151,8 @@ object DlnaMediaCaster {
     action: String,
     bodyInner: String,
   ): Boolean {
-    return runCatching {
-      val envelope =
-        """<?xml version="1.0" encoding="utf-8"?>
+    val envelope =
+      """<?xml version="1.0" encoding="utf-8"?>
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
   <s:Body>
     <u:$action xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
@@ -153,31 +160,168 @@ object DlnaMediaCaster {
     </u:$action>
   </s:Body>
 </s:Envelope>"""
-      val conn =
-        (URL(controlUrl).openConnection() as HttpURLConnection).apply {
-          requestMethod = "POST"
-          connectTimeout = 4_000
-          readTimeout = 4_000
-          doOutput = true
-          setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
-          setRequestProperty("SOAPACTION", "\"urn:schemas-upnp-org:service:AVTransport:1#$action\"")
-        }
-      conn.outputStream.use { it.write(envelope.toByteArray(Charsets.UTF_8)) }
-      val code = conn.responseCode
-      conn.disconnect()
-      code in 200..299
-    }.getOrDefault(false)
+    val resp =
+      executeLocalHttpRequest(
+        rawUrl = controlUrl,
+        method = "POST",
+        headers =
+          mapOf(
+            "Content-Type" to "text/xml; charset=\"utf-8\"",
+            "SOAPACTION" to "\"urn:schemas-upnp-org:service:AVTransport:1#$action\"",
+          ),
+        bodyBytes = envelope.toByteArray(Charsets.UTF_8),
+        timeoutMs = 4_000,
+      )
+    return resp != null && resp.first in 200..299
   }
 
   private fun fetchAndParseDevice(locationUrl: String): DlnaDevice? {
+    val resp = executeLocalHttpRequest(rawUrl = locationUrl, method = "GET", timeoutMs = 3_000) ?: return null
+    if (resp.first !in 200..299 || resp.second.isEmpty()) return null
     return runCatching {
-      val conn =
-        (URL(locationUrl).openConnection() as HttpURLConnection).apply {
-          connectTimeout = 3_000
-          readTimeout = 3_000
-        }
-      conn.inputStream.use { stream -> parseDeviceDescription(locationUrl, stream) }
+      ByteArrayInputStream(resp.second).use { stream ->
+        parseDeviceDescription(locationUrl, stream)
+      }
     }.getOrNull()
+  }
+
+  internal fun isAllowedLanUrl(rawUrl: String): Boolean {
+    val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return false
+    if (!uri.scheme.equals("http", ignoreCase = true)) return false
+    val host = uri.host?.takeIf { it.isNotBlank() } ?: return false
+    return isAllowedLanHost(host)
+  }
+
+  internal fun isAllowedLanHost(host: String): Boolean {
+    val cleanHost = host.trim().trimStart('[').trimEnd(']')
+    if (cleanHost.isBlank()) return false
+    val addresses = runCatching { InetAddress.getAllByName(cleanHost) }.getOrNull() ?: return false
+    if (addresses.isEmpty()) return false
+    return addresses.all { addr ->
+      if (addr.isAnyLocalAddress || addr.isMulticastAddress || addr.isLinkLocalAddress) {
+        false
+      } else {
+        addr.isSiteLocalAddress || addr.isLoopbackAddress || isIpv6Ula(addr)
+      }
+    }
+  }
+
+  private fun isIpv6Ula(addr: InetAddress): Boolean {
+    val raw = addr.address
+    return raw.size == 16 && (raw[0].toInt() and 0xFE) == 0xFC
+  }
+
+  private fun executeLocalHttpRequest(
+    rawUrl: String,
+    method: String,
+    headers: Map<String, String> = emptyMap(),
+    bodyBytes: ByteArray? = null,
+    timeoutMs: Int = 4_000,
+  ): Pair<Int, ByteArray>? {
+    if (!isAllowedLanUrl(rawUrl)) return null
+    val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return null
+    val host = uri.host?.trimStart('[')?.trimEnd(']') ?: return null
+    val port = if (uri.port in 1..65535) uri.port else 80
+    val pathWithQuery =
+      buildString {
+        append(uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/")
+        if (!uri.rawQuery.isNullOrBlank()) {
+          append('?')
+          append(uri.rawQuery)
+        }
+      }
+    val hostHeader = if (uri.port in 1..65535) "${uri.host}:${uri.port}" else uri.host
+
+    return runCatching {
+      val resolvedAddr = InetAddress.getByName(host)
+      Socket().use { socket ->
+        socket.connect(InetSocketAddress(resolvedAddr, port), timeoutMs)
+        socket.soTimeout = timeoutMs
+
+        val out = socket.getOutputStream()
+        val reqBuilder = StringBuilder()
+        reqBuilder.append("$method $pathWithQuery HTTP/1.1\r\n")
+        reqBuilder.append("Host: $hostHeader\r\n")
+        reqBuilder.append("Connection: close\r\n")
+        headers.forEach { (k, v) -> reqBuilder.append("$k: $v\r\n") }
+        if (bodyBytes != null) {
+          reqBuilder.append("Content-Length: ${bodyBytes.size}\r\n")
+        }
+        reqBuilder.append("\r\n")
+        out.write(reqBuilder.toString().toByteArray(Charsets.US_ASCII))
+        if (bodyBytes != null) {
+          out.write(bodyBytes)
+        }
+        out.flush()
+
+        val input = BufferedInputStream(socket.getInputStream())
+        val statusLine = readAsciiLine(input) ?: return@use null
+        val statusCode = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: return@use null
+
+        val respHeaders = mutableMapOf<String, String>()
+        var headerLines = 0
+        while (headerLines < 64) {
+          val line = readAsciiLine(input) ?: break
+          if (line.isEmpty()) break
+          headerLines++
+          val colon = line.indexOf(':')
+          if (colon > 0) {
+            respHeaders[line.substring(0, colon).trim().lowercase()] =
+              line.substring(colon + 1).trim()
+          }
+        }
+
+        val isChunked =
+          respHeaders["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true
+        val contentLength = respHeaders["content-length"]?.toIntOrNull()
+        val body =
+          when {
+            isChunked -> readChunkedBody(input)
+            contentLength != null -> readBoundedBytes(input, contentLength.coerceAtMost(MAX_HTTP_RESPONSE_BYTES))
+            else -> readBoundedBytes(input, MAX_HTTP_RESPONSE_BYTES)
+          }
+        statusCode to body
+      }
+    }.getOrNull()
+  }
+
+  private fun readAsciiLine(input: InputStream): String? {
+    val bos = ByteArrayOutputStream()
+    var b = input.read()
+    if (b == -1) return null
+    while (b != -1) {
+      if (b == '\n'.code) break
+      if (b != '\r'.code && bos.size() < 8192) bos.write(b)
+      b = input.read()
+    }
+    return bos.toString(Charsets.US_ASCII.name())
+  }
+
+  private fun readBoundedBytes(input: InputStream, maxBytes: Int): ByteArray {
+    val bos = ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var remaining = maxBytes.coerceAtLeast(0)
+    while (remaining > 0) {
+      val read = input.read(buf, 0, minOf(buf.size, remaining))
+      if (read <= 0) break
+      bos.write(buf, 0, read)
+      remaining -= read
+    }
+    return bos.toByteArray()
+  }
+
+  private fun readChunkedBody(input: InputStream): ByteArray {
+    val bos = ByteArrayOutputStream()
+    while (bos.size() < MAX_HTTP_RESPONSE_BYTES) {
+      val sizeLine = readAsciiLine(input)?.substringBefore(';')?.trim() ?: break
+      val chunkSize = sizeLine.toIntOrNull(16) ?: break
+      if (chunkSize <= 0) break
+      val toRead = minOf(chunkSize, MAX_HTTP_RESPONSE_BYTES - bos.size())
+      val chunk = readBoundedBytes(input, toRead)
+      bos.write(chunk)
+      readAsciiLine(input) // consume trailing CRLF after chunk payload
+    }
+    return bos.toByteArray()
   }
 
   fun parseDeviceDescription(locationUrl: String, stream: InputStream): DlnaDevice? {
@@ -240,10 +384,16 @@ object DlnaMediaCaster {
     )
   }
 
-  private fun resolveRelativeUrl(baseUrl: String, path: String): String {
-    if (path.startsWith("http://") || path.startsWith("https://")) return path
-    val base = URL(baseUrl)
-    return URL(base, path).toString()
+  private fun resolveRelativeUrl(baseUrl: String, path: String): String? {
+    val resolved =
+      runCatching {
+        if (path.startsWith("http://", ignoreCase = true) || path.startsWith("https://", ignoreCase = true)) {
+          URI(path).toString()
+        } else {
+          URI(baseUrl).resolve(path).toString()
+        }
+      }.getOrNull() ?: return null
+    return if (isAllowedLanUrl(resolved)) resolved else null
   }
 
   private fun extractHeader(raw: String, headerName: String): String? {

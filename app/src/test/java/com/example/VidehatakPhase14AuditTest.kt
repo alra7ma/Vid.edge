@@ -1,23 +1,15 @@
 package com.example
 
+import com.example.domain.util.NetworkAndMediaSafety
+import com.example.network.DlnaMediaCaster
 import com.example.network.LocalWifiHttpServer
 import com.example.ui.navigation.AppRoute
-import com.example.ui.navigation.VidehatakRoadmap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VidehatakPhase14AuditTest {
-
-  @Test
-  fun `roadmap contains all 14 completed phases in sequence`() {
-    val phases = VidehatakRoadmap.phases
-    assertEquals(14, phases.size)
-    assertEquals((1..14).toList(), phases.map { it.phaseNumber })
-    assertTrue(phases.all { it.isCompleted })
-    assertTrue(phases.all { it.title.isNotBlank() && it.description.isNotBlank() })
-  }
 
   @Test
   fun `wifi upload filename sanitizer neutralizes path traversal and preserves safe names`() {
@@ -48,7 +40,46 @@ class VidehatakPhase14AuditTest {
   }
 
   @Test
-  fun `all 18 AppRoute destinations construct cleanly and remain distinct`() {
+  fun `wifi portal token verification rejects blanks mismatches and prefix matches`() {
+    val expected = "9f8e7d6c5b4a3210fedcba9876543210"
+    assertTrue(LocalWifiHttpServer.isTokenValid(expected, expected))
+    assertFalse(LocalWifiHttpServer.isTokenValid(null, expected))
+    assertFalse(LocalWifiHttpServer.isTokenValid("", expected))
+    assertFalse(LocalWifiHttpServer.isTokenValid("9f8e7d6c", expected))
+    assertFalse(LocalWifiHttpServer.isTokenValid("9f8e7d6c5b4a3210fedcba9876543211", expected))
+    assertFalse(LocalWifiHttpServer.isTokenValid(expected, ""))
+  }
+
+  @Test
+  fun `dlna ssrf guard restricts outbound requests strictly to private lan http hosts`() {
+    assertTrue(DlnaMediaCaster.isAllowedLanUrl("http://192.168.1.50:8080/AVTransport/control"))
+    assertTrue(DlnaMediaCaster.isAllowedLanUrl("http://10.0.0.15:1400/MediaRenderer/desc.xml"))
+    assertTrue(DlnaMediaCaster.isAllowedLanUrl("http://127.0.0.1:8080/desc.xml"))
+
+    assertFalse(DlnaMediaCaster.isAllowedLanUrl("https://192.168.1.50/desc.xml"))
+    assertFalse(DlnaMediaCaster.isAllowedLanUrl("file:///etc/passwd"))
+    assertFalse(DlnaMediaCaster.isAllowedLanUrl("http://169.254.169.254/latest/meta-data/"))
+    assertFalse(DlnaMediaCaster.isAllowedLanUrl("http://8.8.8.8/desc.xml"))
+    assertFalse(DlnaMediaCaster.isAllowedLanUrl("http://239.255.255.250:1900/desc.xml"))
+    assertFalse(DlnaMediaCaster.isAllowedLanUrl("not a url"))
+  }
+
+  @Test
+  fun `deep link and external intent safety guard blocks internal app data uris`() {
+    val pkg = "com.aistudio.videhatak.kxmpzq"
+    val privateDirs = listOf("/data/user/0/$pkg/files", "/data/user/0/$pkg/cache")
+
+    assertTrue(NetworkAndMediaSafety.isInternalPrivateUri("file:///data/data/$pkg/databases/videhatak_studio.db", pkg, privateDirs))
+    assertTrue(NetworkAndMediaSafety.isInternalPrivateUri("file:///data/user/0/$pkg/files/private_vault/secret.vlt", pkg, privateDirs))
+    assertTrue(NetworkAndMediaSafety.isInternalPrivateUri("content://$pkg.fileprovider/cache/vault_play/tmp.mp4", pkg, privateDirs))
+    assertTrue(NetworkAndMediaSafety.isInternalPrivateUri("/data/user/0/$pkg/cache/export.mp4", pkg, privateDirs))
+
+    assertFalse(NetworkAndMediaSafety.isInternalPrivateUri("file:///storage/emulated/0/Movies/clip.mp4", pkg, privateDirs))
+    assertFalse(NetworkAndMediaSafety.isInternalPrivateUri("content://media/external/video/media/42", pkg, privateDirs))
+  }
+
+  @Test
+  fun `all 17 AppRoute destinations construct cleanly and remain distinct`() {
     val routes: List<AppRoute> =
       listOf(
         AppRoute.StudioHome,
@@ -68,8 +99,7 @@ class VidehatakPhase14AuditTest {
         AppRoute.VideoDoctor(0),
         AppRoute.CaptureStudio(0),
         AppRoute.SecurityVault(0),
-        AppRoute.RoadmapModulePreview(14, "الختام", "وصف"),
       )
-    assertEquals(18, routes.distinct().size)
+    assertEquals(17, routes.distinct().size)
   }
 }

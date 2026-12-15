@@ -789,11 +789,12 @@ object VideoTransformerEngine {
 
         fun drainEncoder(endOfStream: Boolean) {
           if (endOfStream) encoder.signalEndOfInputStream()
+          var eosWait = 0
           while (true) {
             val outIdx = encoder.dequeueOutputBuffer(bufferInfo, 10_000L)
             when {
               outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                if (!endOfStream) break
+                if (!endOfStream || ++eosWait >= 120) break
               }
               outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                 if (!muxerStarted) {
@@ -803,6 +804,7 @@ object VideoTransformerEngine {
                 }
               }
               outIdx >= 0 -> {
+                eosWait = 0
                 val outBuf = encoder.getOutputBuffer(outIdx)
                 if (outBuf != null && bufferInfo.size > 0 && muxerStarted) {
                   if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
@@ -814,6 +816,7 @@ object VideoTransformerEngine {
                 encoder.releaseOutputBuffer(outIdx, false)
                 if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
               }
+              else -> if (!endOfStream || ++eosWait >= 120) break
             }
           }
         }

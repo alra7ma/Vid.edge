@@ -82,8 +82,9 @@ object AutomationOutputStorage {
       var name = "video_${System.currentTimeMillis()}"
       var size = 0L
 
-      if (uri.scheme == "file" && uri.path != null) {
-        val f = File(uri.path!!)
+      val filePath = uri.path
+      if (uri.scheme == "file" && filePath != null) {
+        val f = File(filePath)
         name = f.name
         size = f.length()
       } else {

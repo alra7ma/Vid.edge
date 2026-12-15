@@ -122,7 +122,7 @@ object PrivateVaultEngine {
     return cipher.doFinal(cipherText)
   }
 
-  private fun encryptStream(input: InputStream, output: OutputStream, key: SecretKey) {
+  internal fun encryptStream(input: InputStream, output: OutputStream, key: SecretKey) {
     val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
     cipher.init(Cipher.ENCRYPT_MODE, key)
     val iv = cipher.iv
@@ -134,13 +134,24 @@ object PrivateVaultEngine {
     }
   }
 
-  private fun decryptStream(input: InputStream, output: OutputStream, key: SecretKey) {
-    val magic = ByteArray(4)
-    require(input.read(magic) == 4 && String(magic, Charsets.US_ASCII) == MAGIC) { "Invalid vault format" }
+  internal fun readExactly(input: InputStream, count: Int): ByteArray? {
+    val buf = ByteArray(count)
+    var total = 0
+    while (total < count) {
+      val read = input.read(buf, total, count - total)
+      if (read < 0) return null
+      total += read
+    }
+    return buf
+  }
+
+  internal fun decryptStream(input: InputStream, output: OutputStream, key: SecretKey) {
+    val magic = readExactly(input, 4)
+    require(magic != null && String(magic, Charsets.US_ASCII) == MAGIC) { "Invalid vault format" }
     val ivLen = input.read()
     require(ivLen in 12..16) { "Invalid IV" }
-    val iv = ByteArray(ivLen)
-    require(input.read(iv) == ivLen) { "Truncated IV" }
+    val iv = readExactly(input, ivLen)
+    require(iv != null) { "Truncated IV" }
     val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
     cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
     CipherInputStream(input, cipher).use { cis ->

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <exclude domain="database" path="." />
     <exclude domain="file" path="private_vault" />
     <exclude domain="file" path="datastore" />
+    <exclude domain="file" path="exports" />
+    <exclude domain="external" path="wifi_uploads" />
+    <exclude domain="external" path="downloads" />
+    <exclude domain="external" path="PublishKits" />
     <exclude domain="sharedpref" path="." />
 </full-backup-content>

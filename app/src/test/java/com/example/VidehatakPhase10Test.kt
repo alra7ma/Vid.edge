@@ -3,7 +3,6 @@ package com.example
 import com.example.capture.CameraAnalysisMathEngine
 import com.example.capture.DigitalClapperAndReactionEngine
 import com.example.capture.SelfieSegmentationEngine
-import com.example.ui.navigation.VidehatakRoadmap
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,11 +98,5 @@ class VidehatakPhase10Test {
     val replaced = SelfieSegmentationEngine.blendForegroundMask(fg, bg, mask, w, h)
     assertEquals(0xFFFF0000.toInt(), replaced[0])
     assertEquals(0xFF000000.toInt(), replaced[1])
-  }
-
-  @Test
-  fun roadmapMarksPhase10Completed() {
-    val p10 = VidehatakRoadmap.phases.first { it.phaseNumber == 10 }
-    assertTrue(p10.isCompleted)
   }
 }

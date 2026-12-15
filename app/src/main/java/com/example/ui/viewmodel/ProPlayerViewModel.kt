@@ -34,7 +34,10 @@ import com.example.player.SubtitleParserAndStudyEngine
 import com.example.player.VidehatakPlaybackService
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -125,6 +128,7 @@ class ProPlayerViewModel(
   private val _player = MutableStateFlow<Player?>(null)
   val playerFlow: StateFlow<Player?> = _player.asStateFlow()
 
+  private var bookmarkObserveJob: Job? = null
   private var lastStudyCueId: Int = -1
   private var studyCueRepeatSoFar: Int = 0
   private var lastPaletteSampleTimeMs: Long = -10_000L
@@ -234,12 +238,16 @@ class ProPlayerViewModel(
 
       // Wait briefly if controller is still connecting
       var attempts = 0
-      while (_player.value == null && attempts < 20) {
+      while (_player.value == null && attempts < 60) {
         delay(50L)
         attempts++
       }
 
-      val player = _player.value ?: return@launch
+      val player = _player.value
+      if (player == null) {
+        _uiState.update { it.copy(playerToast = "تعذر الاتصال بخدمة التشغيل، أعد المحاولة") }
+        return@launch
+      }
       val mediaItems =
         playlist.map { asset ->
           MediaItem.Builder()
@@ -268,7 +276,8 @@ class ProPlayerViewModel(
   }
 
   private fun loadResumeAndBookmarksForUri(uriString: String) {
-    viewModelScope.launch {
+    bookmarkObserveJob?.cancel()
+    bookmarkObserveJob = viewModelScope.launch {
       val saved = mediaDao.getPlaybackProgress(uriString)
       if (saved != null) {
         _uiState.update {
@@ -353,23 +362,26 @@ class ProPlayerViewModel(
     }
   }
 
-  private fun saveResumePosition() {
+  private fun saveResumePosition(detachedForClear: Boolean = false) {
     val player = _player.value ?: return
     val st = _uiState.value
     if (st.currentUri.isBlank()) return
     val pos = player.currentPosition.coerceAtLeast(0L)
     val dur = player.duration.takeIf { it > 0L } ?: 0L
-    viewModelScope.launch {
-      mediaDao.upsertPlaybackProgress(
-        PlaybackProgressEntity(
-          mediaUri = st.currentUri,
-          positionMs = pos,
-          durationMs = dur,
-          playbackSpeed = st.playbackSpeed,
-          loopStartMs = st.loopStartMs,
-          loopEndMs = st.loopEndMs,
-        )
+    val entry =
+      PlaybackProgressEntity(
+        mediaUri = st.currentUri,
+        positionMs = pos,
+        durationMs = dur,
+        playbackSpeed = st.playbackSpeed,
+        loopStartMs = st.loopStartMs,
+        loopEndMs = st.loopEndMs,
       )
+    val targetScope =
+      if (detachedForClear) CoroutineScope(SupervisorJob() + Dispatchers.IO)
+      else viewModelScope
+    targetScope.launch {
+      runCatching { mediaDao.upsertPlaybackProgress(entry) }
     }
   }
 
@@ -698,8 +710,10 @@ class ProPlayerViewModel(
   }
 
   override fun onCleared() {
-    saveResumePosition()
+    saveResumePosition(detachedForClear = true)
+    bookmarkObserveJob?.cancel()
     controllerFuture?.let { MediaController.releaseFuture(it) }
+    controllerFuture = null
     super.onCleared()
   }
 

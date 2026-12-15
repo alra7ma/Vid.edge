@@ -107,7 +107,7 @@ object StorageCleanerAndDiagnosticsEngine {
     val cPath = runCatching { candidate.canonicalPath }.getOrNull() ?: return true
     val vaultPath = File(context.filesDir, "private_vault").canonicalPath
     val exportsPath = File(context.filesDir, "exports").canonicalPath
-    val dbPath = context.getDatabasePath("videhatak_db").parentFile?.canonicalPath
+    val dbPath = context.getDatabasePath("videhatak_studio.db").parentFile?.canonicalPath
     return cPath.startsWith(vaultPath) ||
       cPath.startsWith(exportsPath) ||
       (dbPath != null && cPath.startsWith(dbPath))

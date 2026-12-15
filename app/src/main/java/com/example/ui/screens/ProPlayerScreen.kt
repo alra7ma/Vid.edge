@@ -16,7 +16,9 @@ import android.graphics.drawable.Icon as AndroidIcon
 import android.media.AudioManager
 import android.os.Build
 import android.util.Rational
+import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -35,8 +37,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,6 +112,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.R
 import com.example.domain.util.Formatters
 import com.example.ui.components.LtrTechnicalText
 import com.example.ui.viewmodel.PlayerAspectMode
@@ -174,6 +179,19 @@ fun ProPlayerScreen(
     if (gestureFeedback != null) {
       delay(1200L)
       gestureFeedback = null
+    }
+  }
+
+  val isVaultPlayback = initialUri.contains("vault_play") || state.currentUri.contains("vault_play")
+  DisposableEffect(isVaultPlayback) {
+    val window = context.findActivity()?.window
+    if (isVaultPlayback) {
+      window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    onDispose {
+      if (isVaultPlayback) {
+        window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
     }
   }
 
@@ -300,7 +318,7 @@ fun ProPlayerScreen(
 
       AndroidView(
         factory = { ctx ->
-          PlayerView(ctx).apply {
+          (LayoutInflater.from(ctx).inflate(R.layout.videhatak_player_view, null, false) as PlayerView).apply {
             useController = false
             layoutParams =
               ViewGroup.LayoutParams(
@@ -449,7 +467,7 @@ fun ProPlayerScreen(
       Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp),
       ) {
         Text(
           text = "اضغط على أي نقطة في الفيديو لالتقاط لونها بدقة",
@@ -490,6 +508,7 @@ fun ProPlayerScreen(
             shape = RoundedCornerShape(20.dp),
             modifier =
               Modifier.align(Alignment.TopEnd)
+                .statusBarsPadding()
                 .padding(18.dp)
                 .pointerInput(Unit) {
                   detectTapGestures(
@@ -535,6 +554,7 @@ fun ProPlayerScreen(
             onClick = { viewModel.toggleTouchLock() },
             modifier =
               Modifier.align(Alignment.TopEnd)
+                .statusBarsPadding()
                 .padding(18.dp)
                 .background(Color(0x99000000), CircleShape),
           ) {
@@ -554,6 +574,7 @@ fun ProPlayerScreen(
             .background(
               Brush.verticalGradient(listOf(Color(0xDD05070C), Color.Transparent))
             )
+            .statusBarsPadding()
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -570,9 +591,11 @@ fun ProPlayerScreen(
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
-            if (state.isAbLoopEnabled && state.loopStartMs != null && state.loopEndMs != null) {
+            val loopStart = state.loopStartMs
+            val loopEnd = state.loopEndMs
+            if (state.isAbLoopEnabled && loopStart != null && loopEnd != null) {
               LtrTechnicalText(
-                text = "A-B: ${Formatters.formatDuration(state.loopStartMs!!)} → ${Formatters.formatDuration(state.loopEndMs!!)}",
+                text = "A-B: ${Formatters.formatDuration(loopStart)} → ${Formatters.formatDuration(loopEnd)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFE5B95C),
               )
@@ -581,7 +604,7 @@ fun ProPlayerScreen(
         }
 
         Row {
-          if (state.currentUri.isNotBlank()) {
+          if (state.currentUri.isNotBlank() && !state.currentUri.contains("vault_play")) {
             IconButton(
               onClick = { onSendToEditor(state.currentUri, state.currentTitle) },
               modifier = Modifier.testTag("player_send_to_editor_btn"),
@@ -669,11 +692,12 @@ fun ProPlayerScreen(
             .background(
               Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE05070C)))
             )
+            .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         // Timeline Scrubbing Thumbnail Preview Bubble
-        if (state.scrubPreviewTimeMs != null) {
+        state.scrubPreviewTimeMs?.let { previewTimeMs ->
           Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xDD111827)),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
@@ -692,7 +716,7 @@ fun ProPlayerScreen(
                 )
               }
               LtrTechnicalText(
-                text = Formatters.formatDuration(state.scrubPreviewTimeMs!!),
+                text = Formatters.formatDuration(previewTimeMs),
                 color = Color.White,
               )
             }
@@ -837,7 +861,7 @@ fun ProPlayerScreen(
       Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp),
       ) {
         Text(
           text = toast,

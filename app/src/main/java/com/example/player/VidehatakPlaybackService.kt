@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
+import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -18,8 +19,6 @@ import com.example.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -130,7 +129,6 @@ object PlaybackEngineBridge {
 class VidehatakPlaybackService : MediaSessionService() {
 
   private var mediaSession: MediaSession? = null
-  private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
   @OptIn(UnstableApi::class)
   override fun onCreate() {
@@ -185,7 +183,11 @@ class VidehatakPlaybackService : MediaSessionService() {
   }
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-    return mediaSession
+    val isTrusted =
+      controllerInfo.uid == Process.myUid() ||
+        controllerInfo.packageName == packageName ||
+        controllerInfo.packageName in TRUSTED_MEDIA_CONTROLLERS
+    return if (isTrusted) mediaSession else null
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
@@ -197,7 +199,6 @@ class VidehatakPlaybackService : MediaSessionService() {
 
   override fun onDestroy() {
     PlaybackEngineBridge.unbind()
-    serviceScope.cancel()
     mediaSession?.run {
       player.release()
       release()
@@ -223,5 +224,12 @@ class VidehatakPlaybackService : MediaSessionService() {
 
   companion object {
     const val CHANNEL_ID = "videhatak_media_playback"
+    private val TRUSTED_MEDIA_CONTROLLERS =
+      setOf(
+        "com.android.systemui",
+        "com.google.android.projection.gearhead",
+        "com.google.android.wearable.app",
+        "com.android.bluetooth",
+      )
   }
 }

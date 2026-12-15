@@ -107,13 +107,14 @@ object PublishKitAndReportEngine {
       totalBytes += videoRes.first
 
       onProgress(65, "حفظ الغلاف cover.jpg...")
+      val coverBmp = coverToSave
       val coverRes =
-        if (coverToSave != null) {
+        if (coverBmp != null) {
           val bytes = ByteArrayOutputStream().use { bos ->
-            coverToSave!!.compress(Bitmap.CompressFormat.JPEG, 92, bos)
+            coverBmp.compress(Bitmap.CompressFormat.JPEG, 92, bos)
             bos.toByteArray()
           }
-          if (recycledCover) coverToSave!!.recycle()
+          if (recycledCover) coverBmp.recycle()
           writeBytesToKit(context, bytes, "${safeBase}_cover.jpg", "image/jpeg", safFolder, localDir)
         } else {
           0L to ""
@@ -128,7 +129,7 @@ object PublishKitAndReportEngine {
       onProgress(100, "اكتملت حزمة النشر بنجاح")
       PublishKitResult(
         kitFolderName = safFolder?.name ?: kitFolderName,
-        kitFolderUriString = safFolder?.uri?.toString() ?: Uri.fromFile(localDir!!).toString(),
+        kitFolderUriString = safFolder?.uri?.toString() ?: localDir?.let { Uri.fromFile(it).toString() }.orEmpty(),
         videoUriString = videoRes.second,
         coverUriString = coverRes.second,
         chaptersUriString = chaptersRes.second,

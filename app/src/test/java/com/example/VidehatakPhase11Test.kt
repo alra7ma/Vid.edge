@@ -10,8 +10,9 @@ import com.example.security.ExportSafetyLevel
 import com.example.security.PrivateVaultEngine
 import com.example.security.ThermalAndBatteryGuard
 import com.example.security.VidehatakFullBackupPayload
-import com.example.ui.navigation.VidehatakRoadmap
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -77,7 +78,10 @@ class VidehatakPhase11Test {
 
     val bos = ByteArrayOutputStream()
     EncryptedShareAndBackupEngine.writeBackupZipToStream(payload, bos)
-    val decoded = EncryptedShareAndBackupEngine.decodeBackupZipBytes(bos.toByteArray())
+    val rawZip = bos.toByteArray()
+    val decoded = EncryptedShareAndBackupEngine.decodeBackupZipBytes(rawZip)
+    val decodedFromStream = EncryptedShareAndBackupEngine.decodeBackupZipStream(ByteArrayInputStream(rawZip))
+    assertEquals(decoded, decodedFromStream)
 
     assertNotNull(decoded)
     assertEquals(60, decoded!!.settings.defaultExportFps)
@@ -142,8 +146,23 @@ class VidehatakPhase11Test {
   }
 
   @Test
-  fun phase11MarkedCompletedInRoadmap() {
-    val phase11 = VidehatakRoadmap.phases.first { it.phaseNumber == 11 }
-    assertTrue(phase11.isCompleted)
+  fun privateVaultStreamHandlesChunkedPartialInputReadsWithoutTruncatingHeader() {
+    val rawKey = ByteArray(32) { (it * 3 + 7).toByte() }
+    val key = SecretKeySpec(rawKey, "AES")
+    val original = ("Videhatak Edge Vault Stream Payload — " + "0123456789ABCDEF".repeat(120)).toByteArray(Charsets.UTF_8)
+
+    val encryptedOut = ByteArrayOutputStream()
+    PrivateVaultEngine.encryptStream(ByteArrayInputStream(original), encryptedOut, key)
+
+    // Simulate a slow/fragmented InputStream returning at most 3 bytes per read() call
+    val fragmentedInput =
+      object : FilterInputStream(ByteArrayInputStream(encryptedOut.toByteArray())) {
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+          super.read(b, off, minOf(len, 3))
+      }
+
+    val decryptedOut = ByteArrayOutputStream()
+    PrivateVaultEngine.decryptStream(fragmentedInput, decryptedOut, key)
+    assertArrayEquals(original, decryptedOut.toByteArray())
   }
 }

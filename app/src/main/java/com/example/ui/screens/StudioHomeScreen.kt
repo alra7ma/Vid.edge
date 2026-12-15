@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
@@ -63,8 +61,6 @@ import com.example.data.local.db.entity.ProjectEntity
 import com.example.domain.util.Formatters
 import com.example.ui.components.LuxuryKpiCard
 import com.example.ui.components.SectionHeader
-import com.example.ui.navigation.RoadmapPhaseInfo
-import com.example.ui.navigation.VidehatakRoadmap
 import com.example.ui.viewmodel.StudioUiState
 
 @Composable
@@ -94,14 +90,12 @@ fun StudioHomeScreen(
   onOpenProjectInEditor: (ProjectEntity) -> Unit = {},
   onCreateProject: (title: String, res: String, ratio: String) -> Unit,
   onDeleteProject: (Long) -> Unit,
-  onOpenRoadmapModule: (RoadmapPhaseInfo) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var showCreateDialog by remember { mutableStateOf(false) }
   var selectedCategory by remember { mutableStateOf(StudioToolCategory.ALL) }
   var toolSearchQuery by remember { mutableStateOf("") }
   var showSearchBar by remember { mutableStateOf(false) }
-  var showRoadmapGuide by remember { mutableStateOf(false) }
 
   val primaryAccent = MaterialTheme.colorScheme.primary
   val secondaryAccent = MaterialTheme.colorScheme.secondary
@@ -457,54 +451,6 @@ fun StudioHomeScreen(
         }
         items(studioState.recentTasks, key = { it.id }) { task ->
           TaskLogRow(task = task)
-        }
-      }
-
-      item {
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .clip(RoundedCornerShape(10.dp))
-                  .clickable { showRoadmapGuide = !showRoadmapGuide }
-                  .padding(vertical = 4.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "دليل القدرات والمراحل المكتملة (${Formatters.wrapLtr("14/14")})",
-                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                )
-                Text(
-                  text = "اضغط لاستعراض كافة وحدات وتفاصيل المنظومة",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Icon(
-                imageVector =
-                  if (showRoadmapGuide) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = "عرض أو إخفاء الدليل",
-                tint = MaterialTheme.colorScheme.primary,
-              )
-            }
-            AnimatedVisibility(visible = showRoadmapGuide) {
-              LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(VidehatakRoadmap.phases, key = { it.phaseNumber }) { phase ->
-                  RoadmapPreviewCard(
-                    phase = phase,
-                    onClick = { onOpenRoadmapModule(phase) },
-                  )
-                }
-              }
-            }
-          }
         }
       }
 

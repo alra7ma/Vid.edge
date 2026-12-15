@@ -199,8 +199,9 @@ fun WifiPortalScreen(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
+                  val displayUrl = state.wifiStatus.portalAccessUrl.ifBlank { state.wifiStatus.serverUrl }
                   LtrTechnicalText(
-                    text = state.wifiStatus.serverUrl,
+                    text = displayUrl,
                     useMonospace = true,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary,
@@ -211,7 +212,7 @@ fun WifiPortalScreen(
                       val cm =
                         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                       cm.setPrimaryClip(
-                        ClipData.newPlainText("Videhatak WiFi URL", state.wifiStatus.serverUrl)
+                        ClipData.newPlainText("Videhatak WiFi URL", displayUrl)
                       )
                     }
                   ) {

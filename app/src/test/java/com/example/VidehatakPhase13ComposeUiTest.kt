@@ -59,7 +59,6 @@ class VidehatakPhase13ComposeUiTest {
           onOpenSettings = {},
           onCreateProject = { _, _, _ -> },
           onDeleteProject = {},
-          onOpenRoadmapModule = {},
         )
       }
     }

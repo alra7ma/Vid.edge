@@ -72,11 +72,14 @@ import com.example.editor.TimelineClip
 import com.example.editor.TimelineEngine
 import com.example.editor.TimelineProjectState
 import com.example.editor.TrackType
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.example.editor.NormalizedPoint
 import com.example.ui.components.LtrTechnicalText
 import com.example.ui.components.TechnicalBadge
@@ -509,13 +512,14 @@ fun MultiTrackTimelinePanel(
         TrackAddBadge(label = "A1", icon = Icons.Default.Audiotrack, tint = Color(0xFF34D399), onClick = onAddAudioClip, modifier = Modifier.height(34.dp))
       }
 
-      Box(
-        modifier =
-          Modifier.weight(1f)
-            .horizontalScroll(scrollState)
-            .padding(vertical = 4.dp),
-      ) {
-        Box(modifier = Modifier.width(timelineWidthDp)) {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .horizontalScroll(scrollState)
+              .padding(vertical = 4.dp),
+        ) {
+          Box(modifier = Modifier.width(timelineWidthDp)) {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TimeRulerCanvas(
               totalDurationMs = totalDurationMs.coerceAtLeast(10_000L),
@@ -621,6 +625,7 @@ fun MultiTrackTimelinePanel(
                 .height(152.dp)
                 .background(Color(0xFFFB7185))
           )
+        }
         }
       }
     }

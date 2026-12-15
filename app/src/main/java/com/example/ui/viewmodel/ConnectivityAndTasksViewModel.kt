@@ -74,9 +74,10 @@ class ConnectivityAndTasksViewModel(
           AuxState(recipes, tvs, selectedTv, discovering, runPair.first, runPair.second)
         },
       ) { wifiStatus, media, downloads, tasks, aux ->
+        val qrTarget = wifiStatus.portalAccessUrl.ifBlank { wifiStatus.serverUrl }
         val qr =
-          if (wifiStatus.isRunning && wifiStatus.serverUrl.isNotBlank()) {
-            QrCodeGenerator.generateQrBitmap(wifiStatus.serverUrl, sizePx = 420)
+          if (wifiStatus.isRunning && qrTarget.isNotBlank()) {
+            QrCodeGenerator.generateQrBitmap(qrTarget, sizePx = 420)
           } else null
 
         ConnectivityAndTasksUiState(
@@ -192,12 +193,14 @@ class ConnectivityAndTasksViewModel(
         kotlinx.coroutines.delay(100L)
         attempts++
       }
-      val baseUrl = WifiShareForegroundService.status.value.serverUrl
+      val status = WifiShareForegroundService.status.value
+      val baseUrl = status.serverUrl
       if (baseUrl.isBlank()) {
         message.value = "تعذر تشغيل خادم البث المحلي"
         return@launch
       }
-      val streamUrl = "$baseUrl/media/${asset.id}"
+      val tokenSuffix = if (status.token.isNotBlank()) "?token=${status.token}" else ""
+      val streamUrl = "$baseUrl/media/${asset.id}$tokenSuffix"
       val ok = DlnaMediaCaster.castVideoUrl(tv, streamUrl, asset.displayName)
       mediaDao.insertTaskLog(
         TaskLogEntity(

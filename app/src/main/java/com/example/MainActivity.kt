@@ -15,6 +15,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.domain.util.DeepLinkRouter
+import com.example.domain.util.NetworkAndMediaSafety
 import com.example.domain.util.ParsedDeepLink
 import com.example.ui.navigation.VidehatakAppShell
 import com.example.ui.theme.VidehatakTheme
@@ -234,7 +235,7 @@ class MainActivity : FragmentActivity() {
         val data = intent.data ?: return
         if (data.scheme.equals("videhatak", ignoreCase = true)) {
           pendingDeepLink = DeepLinkRouter.parseDeepLinkUri(data)
-        } else {
+        } else if (!NetworkAndMediaSafety.isInternalPrivateUri(this, data)) {
           pendingSharedMediaUris = listOf(data)
           pendingSharedMediaMime = intent.type
         }
@@ -247,14 +248,17 @@ class MainActivity : FragmentActivity() {
           }
         } else {
           val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-          if (streamUri != null) {
+          if (streamUri != null && !NetworkAndMediaSafety.isInternalPrivateUri(this, streamUri)) {
             pendingSharedMediaUris = listOf(streamUri)
             pendingSharedMediaMime = intent.type
           }
         }
       }
       Intent.ACTION_SEND_MULTIPLE -> {
-        val uris = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        val uris =
+          IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            .orEmpty()
+            .filter { !NetworkAndMediaSafety.isInternalPrivateUri(this, it) }
         if (uris.isNotEmpty()) {
           pendingSharedMediaUris = uris
           pendingSharedMediaMime = intent.type
@@ -262,7 +266,11 @@ class MainActivity : FragmentActivity() {
       }
       else -> {
         val action = intent.action
-        if (action != null && action.startsWith("com.aistudio.videhatak.")) {
+        if (
+          action != null &&
+            (action.startsWith("com.aistudio.videhatak.") ||
+              action.startsWith("com.example.security.ACTION_TOOLBOX_"))
+        ) {
           pendingShortcutAction = action
         }
       }

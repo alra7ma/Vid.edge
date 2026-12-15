@@ -609,10 +609,4 @@ class VidehatakPhase12VideoAndParsersTest {
     assertEquals("02:05 مختبر الألوان", lines[1])
     assertEquals("1:00:05 التصدير النهائي", lines[2])
   }
-
-  @Test
-  fun roadmapMarksPhaseTwelveAsCompleted() {
-    val phase12 = com.example.ui.navigation.VidehatakRoadmap.phases.first { it.phaseNumber == 12 }
-    assertTrue("Phase 12 should be marked completed in VidehatakRoadmap", phase12.isCompleted)
-  }
 }

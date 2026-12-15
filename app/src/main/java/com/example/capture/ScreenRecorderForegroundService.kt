@@ -459,9 +459,11 @@ class ScreenRecorderForegroundService : Service() {
     val sr = 44100L
 
     while (running) {
-      val micRead = micRecord?.read(micBuf, 0, chunkShorts) ?: 0
-      val sysRead = internalRecord?.read(sysBuf, 0, chunkShorts) ?: 0
-      val n = max(micRead, sysRead)
+      val rawMicRead = micRecord?.read(micBuf, 0, chunkShorts) ?: 0
+      val rawSysRead = internalRecord?.read(sysBuf, 0, chunkShorts) ?: 0
+      val micRead = rawMicRead.coerceAtLeast(0)
+      val sysRead = rawSysRead.coerceAtLeast(0)
+      val n = if (micRead > 0 && sysRead > 0) minOf(micRead, sysRead) else maxOf(micRead, sysRead)
       if (n <= 0) {
         Thread.sleep(10)
         continue

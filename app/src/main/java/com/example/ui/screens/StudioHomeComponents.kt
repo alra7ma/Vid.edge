@@ -57,7 +57,6 @@ import com.example.data.local.db.entity.TaskLogEntity
 import com.example.domain.util.Formatters
 import com.example.ui.components.LtrTechnicalText
 import com.example.ui.components.TechnicalBadge
-import com.example.ui.navigation.RoadmapPhaseInfo
 
 @Composable
 internal fun StudioHeroBanner(
@@ -308,55 +307,6 @@ internal fun ProjectDraftCard(
           tint = MaterialTheme.colorScheme.error,
         )
       }
-    }
-  }
-}
-
-@Composable
-internal fun RoadmapPreviewCard(
-  phase: RoadmapPhaseInfo,
-  onClick: () -> Unit,
-) {
-  Card(
-    modifier = Modifier.width(210.dp).clickable(onClick = onClick),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-  ) {
-    Column(
-      modifier = Modifier.padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        TechnicalBadge(
-          text = "المرحلة ${Formatters.wrapLtr("${phase.phaseNumber}/14")}",
-          containerColor = MaterialTheme.colorScheme.secondaryContainer,
-          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-        if (phase.isCompleted) {
-          TechnicalBadge(
-            text = "مكتملة ✓",
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-          )
-        }
-      }
-      Text(
-        text = phase.title,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = phase.description,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
     }
   }
 }

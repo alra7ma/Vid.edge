@@ -69,8 +69,9 @@ object AndroidAudioCodecBridge {
   ): StereoPcmBuffer? =
     withContext(Dispatchers.IO) {
       // Fast path for local WAV files
-      if (uri.scheme == "file" && uri.path?.endsWith(".wav", ignoreCase = true) == true) {
-        val wavFile = File(uri.path!!)
+      val wavPath = uri.path
+      if (uri.scheme == "file" && wavPath != null && wavPath.endsWith(".wav", ignoreCase = true)) {
+        val wavFile = File(wavPath)
         if (wavFile.exists()) {
           val decoded = AudioCreativeGenerators.readWavBytes(wavFile.readBytes())
           if (decoded != null) {
@@ -97,7 +98,7 @@ object AndroidAudioCodecBridge {
         }
         if (trackIdx < 0 || format == null) return@withContext null
 
-        val mime = format.getString(MediaFormat.KEY_MIME)!!
+        val mime = format.getString(MediaFormat.KEY_MIME) ?: return@withContext null
         val srcSampleRate =
           if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
           else 44100
@@ -127,15 +128,17 @@ object AndroidAudioCodecBridge {
           if (!inputDone) {
             val inIdx = decoder.dequeueInputBuffer(10_000L)
             if (inIdx >= 0) {
-              val inBuf = decoder.getInputBuffer(inIdx)!!
-              val sampleSize = extractor.readSampleData(inBuf, 0)
-              val sampleTimeUs = extractor.sampleTime
-              if (sampleSize < 0 || sampleTimeUs > endUs) {
-                decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                inputDone = true
-              } else {
-                decoder.queueInputBuffer(inIdx, 0, sampleSize, sampleTimeUs, 0)
-                extractor.advance()
+              val inBuf = decoder.getInputBuffer(inIdx)
+              if (inBuf != null) {
+                val sampleSize = extractor.readSampleData(inBuf, 0)
+                val sampleTimeUs = extractor.sampleTime
+                if (sampleSize < 0 || sampleTimeUs > endUs) {
+                  decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                  inputDone = true
+                } else {
+                  decoder.queueInputBuffer(inIdx, 0, sampleSize, sampleTimeUs, 0)
+                  extractor.advance()
+                }
               }
             }
           }
@@ -394,24 +397,26 @@ object AndroidAudioCodecBridge {
         if (!eosSent) {
           val inIdx = codec.dequeueInputBuffer(10_000L)
           if (inIdx >= 0) {
-            val inBuf = codec.getInputBuffer(inIdx)!!
-            inBuf.clear()
-            if (frameCursor >= totalFrames) {
-              codec.queueInputBuffer(inIdx, 0, 0, ((frameCursor * 1_000_000L) / sr), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-              eosSent = true
-            } else {
-              val maxFramesChunk = inBuf.remaining() / 4
-              val chunk = min(maxFramesChunk, totalFrames - frameCursor)
-              val shortBuf = inBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-              for (i in 0 until chunk) {
-                val sL = (buffer.left[frameCursor + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                val sR = (buffer.right[frameCursor + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                shortBuf.put(sL)
-                shortBuf.put(sR)
+            val inBuf = codec.getInputBuffer(inIdx)
+            if (inBuf != null) {
+              inBuf.clear()
+              if (frameCursor >= totalFrames) {
+                codec.queueInputBuffer(inIdx, 0, 0, ((frameCursor * 1_000_000L) / sr), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                eosSent = true
+              } else {
+                val maxFramesChunk = inBuf.remaining() / 4
+                val chunk = min(maxFramesChunk, totalFrames - frameCursor)
+                val shortBuf = inBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                for (i in 0 until chunk) {
+                  val sL = (buffer.left[frameCursor + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                  val sR = (buffer.right[frameCursor + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                  shortBuf.put(sL)
+                  shortBuf.put(sR)
+                }
+                val ptsUs = (frameCursor * 1_000_000L) / sr
+                codec.queueInputBuffer(inIdx, 0, chunk * 4, ptsUs, 0)
+                frameCursor += chunk
               }
-              val ptsUs = (frameCursor * 1_000_000L) / sr
-              codec.queueInputBuffer(inIdx, 0, chunk * 4, ptsUs, 0)
-              frameCursor += chunk
             }
           }
         }

@@ -12,6 +12,7 @@ import com.example.data.repository.MediaRepository
 import com.example.data.repository.SettingsRepository
 import com.example.domain.model.MediaAsset
 import com.example.domain.util.Formatters
+import com.example.domain.util.StoragePreflightGuard
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -21,12 +22,16 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -47,8 +52,13 @@ class LocalWifiHttpServer(
 ) {
   private var serverSocket: ServerSocket? = null
   private var acceptJob: Job? = null
+  private val secureRandom = SecureRandom()
+  private val connectionPermits = Semaphore(MAX_CONCURRENT_CLIENTS)
 
   @Volatile var activePort: Int = 0
+    private set
+
+  @Volatile var activeToken: String = ""
     private set
 
   val isRunning: Boolean
@@ -56,6 +66,9 @@ class LocalWifiHttpServer(
 
   fun start(scope: CoroutineScope, preferredPort: Int = 8787): Int {
     if (isRunning && activePort > 0) return activePort
+    val tokenBytes = ByteArray(16).also { secureRandom.nextBytes(it) }
+    activeToken = tokenBytes.joinToString("") { "%02x".format(it) }
+
     val socket =
       runCatching { ServerSocket(preferredPort) }
         .getOrElse { ServerSocket(0) }
@@ -66,7 +79,21 @@ class LocalWifiHttpServer(
       scope.launch(Dispatchers.IO) {
         while (isActive && !socket.isClosed) {
           val client = runCatching { socket.accept() }.getOrNull() ?: break
-          launch(Dispatchers.IO) { handleClient(client) }
+          if (!connectionPermits.tryAcquire()) {
+            runCatching { client.close() }
+            continue
+          }
+          launch(Dispatchers.IO) {
+            try {
+              handleClient(client)
+            } catch (ce: CancellationException) {
+              throw ce
+            } catch (_: Exception) {
+              // Ignore malformed/aborted client connection
+            } finally {
+              connectionPermits.release()
+            }
+          }
         }
       }
     return activePort
@@ -78,6 +105,7 @@ class LocalWifiHttpServer(
     runCatching { serverSocket?.close() }
     serverSocket = null
     activePort = 0
+    activeToken = ""
   }
 
   private suspend fun handleClient(socket: Socket) {
@@ -93,9 +121,11 @@ class LocalWifiHttpServer(
       val rawTarget = parts[1]
 
       val headers = mutableMapOf<String, String>()
-      while (true) {
+      var headerCount = 0
+      while (headerCount < 64) {
         val line = readLineAscii(input) ?: break
         if (line.isEmpty()) break
+        headerCount++
         val colon = line.indexOf(':')
         if (colon > 0) {
           val k = line.substring(0, colon).trim().lowercase()
@@ -106,13 +136,24 @@ class LocalWifiHttpServer(
 
       val path = rawTarget.substringBefore('?')
       val query = rawTarget.substringAfter('?', "")
+      val expectedToken = activeToken
+      val providedToken = parseQueryParam(query, "token") ?: headers["x-videhatak-token"]
+      if (!isTokenValid(providedToken, expectedToken)) {
+        sendTextResponse(
+          output,
+          401,
+          "application/json; charset=utf-8",
+          """{"ok":false,"error":"Unauthorized"}""",
+        )
+        return
+      }
 
       when {
         method == "GET" && path == "/" -> {
           val media = mediaRepository.allMediaFlow.first()
           val projects = studioDao.observeProjects().first()
           val downloads = studioDao.observeDownloadRecords().first()
-          val html = buildPortalHtml(media, projects.size, downloads)
+          val html = buildPortalHtml(media, projects.size, downloads, expectedToken)
           sendTextResponse(output, 200, "text/html; charset=utf-8", html)
         }
 
@@ -181,56 +222,79 @@ class LocalWifiHttpServer(
     contentLength: Long,
   ) {
     if (contentLength <= 0L) {
-      sendTextResponse(output, 400, "application/json", """{"ok":false,"error":"empty body"}""")
+      sendTextResponse(output, 400, "application/json; charset=utf-8", """{"ok":false,"error":"empty body"}""")
       return
     }
+    if (contentLength > MAX_UPLOAD_BYTES) {
+      sendTextResponse(output, 413, "application/json; charset=utf-8", """{"ok":false,"error":"payload too large"}""")
+      return
+    }
+    val preflight = StoragePreflightGuard.checkStorageForTask(context, contentLength)
+    if (!preflight.hasEnoughSpace) {
+      sendTextResponse(output, 413, "application/json; charset=utf-8", """{"ok":false,"error":"insufficient storage"}""")
+      return
+    }
+
     val safeName = sanitizeUploadFileName(rawFileName)
     val saveFolder = settingsRepository.settingsFlow.first().saveFolderUri
     val tempFile = File(context.cacheDir, "wifi_up_${System.currentTimeMillis()}_$safeName")
 
     var remaining = contentLength
     val buffer = ByteArray(64 * 1024)
-    tempFile.outputStream().use { out ->
-      while (remaining > 0L) {
-        val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-        val read = input.read(buffer, 0, toRead)
-        if (read <= 0) break
-        out.write(buffer, 0, read)
-        remaining -= read
+    try {
+      tempFile.outputStream().use { out ->
+        while (remaining > 0L) {
+          val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+          val read = input.read(buffer, 0, toRead)
+          if (read <= 0) break
+          out.write(buffer, 0, read)
+          remaining -= read
+        }
       }
-    }
+      if (remaining > 0L || !tempFile.exists() || tempFile.length() == 0L) {
+        tempFile.delete()
+        sendTextResponse(output, 400, "application/json; charset=utf-8", """{"ok":false,"error":"incomplete upload"}""")
+        return
+      }
 
-    val finalUri: Uri =
-      if (!saveFolder.isNullOrBlank()) {
-        val tree = runCatching { DocumentFile.fromTreeUri(context, saveFolder.toUri()) }.getOrNull()
-        val doc = tree?.createFile("video/mp4", safeName)
-        if (doc != null) {
-          runCatching {
-            context.contentResolver.openOutputStream(doc.uri)?.use { out ->
-              tempFile.inputStream().use { it.copyTo(out) }
+      val finalUri: Uri =
+        if (!saveFolder.isNullOrBlank()) {
+          val tree = runCatching { DocumentFile.fromTreeUri(context, saveFolder.toUri()) }.getOrNull()
+          val doc = tree?.createFile("video/mp4", safeName)
+          if (doc != null) {
+            runCatching {
+              context.contentResolver.openOutputStream(doc.uri)?.use { out ->
+                tempFile.inputStream().use { it.copyTo(out) }
+              }
             }
+            tempFile.delete()
+            doc.uri
+          } else {
+            moveToAppUploads(tempFile, safeName)
           }
-          tempFile.delete()
-          doc.uri
         } else {
           moveToAppUploads(tempFile, safeName)
         }
-      } else {
-        moveToAppUploads(tempFile, safeName)
-      }
 
-    mediaRepository.importPickedVideos(listOf(finalUri))
-    mediaDao.insertTaskLog(
-      TaskLogEntity(
-        taskType = "WIFI",
-        title = "استقبال فيديو عبر Wi-Fi",
-        details = safeName,
-        status = "SUCCESS",
-        bytesProcessed = contentLength,
+      mediaRepository.importPickedVideos(listOf(finalUri))
+      mediaDao.insertTaskLog(
+        TaskLogEntity(
+          taskType = "WIFI",
+          title = "استقبال فيديو عبر Wi-Fi",
+          details = safeName,
+          status = "SUCCESS",
+          bytesProcessed = contentLength,
+        )
       )
-    )
-    val responseJson = JSONObject().put("ok", true).put("name", safeName).toString()
-    sendTextResponse(output, 200, "application/json; charset=utf-8", responseJson)
+      val responseJson = JSONObject().put("ok", true).put("name", safeName).toString()
+      sendTextResponse(output, 200, "application/json; charset=utf-8", responseJson)
+    } catch (ce: CancellationException) {
+      tempFile.delete()
+      throw ce
+    } catch (e: Exception) {
+      tempFile.delete()
+      throw e
+    }
   }
 
   private fun moveToAppUploads(tempFile: File, safeName: String): Uri {
@@ -369,7 +433,14 @@ class LocalWifiHttpServer(
     body: String,
   ) {
     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
-    val reason = if (code == 200) "OK" else if (code == 400) "Bad Request" else "Not Found"
+    val reason =
+      when (code) {
+        200 -> "OK"
+        400 -> "Bad Request"
+        401 -> "Unauthorized"
+        413 -> "Payload Too Large"
+        else -> "Not Found"
+      }
     val headers =
       "HTTP/1.1 $code $reason\r\n" +
         "Content-Type: $contentType\r\n" +
@@ -386,7 +457,7 @@ class LocalWifiHttpServer(
     if (b == -1) return null
     while (b != -1) {
       if (b == '\n'.code) break
-      if (b != '\r'.code) bos.write(b)
+      if (b != '\r'.code && bos.size() < 8192) bos.write(b)
       b = input.read()
     }
     return bos.toString(StandardCharsets.US_ASCII.name())
@@ -418,7 +489,9 @@ class LocalWifiHttpServer(
     media: List<MediaAsset>,
     projectsCount: Int,
     downloads: List<com.example.data.local.db.entity.DownloadRecordEntity>,
+    token: String,
   ): String {
+    val safeToken = escapeHtml(token)
     val mediaRows =
       if (media.isEmpty()) {
         "<p style='color:#94a3b8'>لا توجد فيديوهات مفهرسة على الهاتف حالياً.</p>"
@@ -431,9 +504,9 @@ class LocalWifiHttpServer(
                 <strong>${escapeHtml(item.displayName)}</strong>
                 <div class='meta'>${item.resolutionLabel} · ${Formatters.formatBytes(item.sizeBytes)} · ${Formatters.formatDuration(item.durationMs)}</div>
               </div>
-              <a class='btn' href='/media/${item.id}' download='${escapeHtml(item.displayName)}'>تنزيل</a>
+              <a class='btn' href='/media/${item.id}?token=$safeToken' download='${escapeHtml(item.displayName)}'>تنزيل</a>
             </div>
-            <video controls preload='metadata' src='/media/${item.id}'></video>
+            <video controls preload='none' src='/media/${item.id}?token=$safeToken'></video>
           </div>
           """.trimIndent()
         }
@@ -497,12 +570,13 @@ class LocalWifiHttpServer(
           </div>
         </div>
         <script>
+          const portalToken = ${JSONObject.quote(token)};
           async function uploadVideo() {
             const f = document.getElementById('upFile').files[0];
             if (!f) { alert('اختر ملف فيديو أولاً'); return; }
             const st = document.getElementById('upStatus');
             st.textContent = 'جارٍ الرفع...';
-            const res = await fetch('/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+            const res = await fetch('/upload?name=' + encodeURIComponent(f.name) + '&token=' + encodeURIComponent(portalToken), { method: 'POST', body: f });
             st.textContent = res.ok ? 'تم الرفع وفهرسة الفيديو على الهاتف!' : 'فشل الرفع';
             if (res.ok) setTimeout(() => location.reload(), 900);
           }
@@ -511,7 +585,7 @@ class LocalWifiHttpServer(
             const title = document.getElementById('dlTitle').value.trim();
             const quality = document.getElementById('dlQuality').value;
             const st = document.getElementById('dlStatus');
-            const res = await fetch('/api/queue-download', {
+            const res = await fetch('/api/queue-download?token=' + encodeURIComponent(portalToken), {
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
               body: JSON.stringify({ url, title, quality })
@@ -534,6 +608,17 @@ class LocalWifiHttpServer(
       .replace("'", "&#39;")
 
   companion object {
+    private const val MAX_CONCURRENT_CLIENTS = 12
+    private const val MAX_UPLOAD_BYTES = 2L * 1024L * 1024L * 1024L
+
+    internal fun isTokenValid(providedToken: String?, expectedToken: String): Boolean {
+      if (providedToken.isNullOrBlank() || expectedToken.isBlank()) return false
+      return MessageDigest.isEqual(
+        providedToken.toByteArray(StandardCharsets.UTF_8),
+        expectedToken.toByteArray(StandardCharsets.UTF_8),
+      )
+    }
+
     internal fun sanitizeUploadFileName(rawFileName: String): String {
       val baseName = rawFileName.substringAfterLast('/').substringAfterLast('\\')
       val cleaned =

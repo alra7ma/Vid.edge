@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
@@ -42,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.AppSettings
 import com.example.domain.model.ThemeMode
@@ -50,7 +48,6 @@ import com.example.domain.util.Formatters
 import com.example.ui.components.LtrTechnicalText
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TechnicalBadge
-import com.example.ui.navigation.VidehatakRoadmap
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -344,55 +341,6 @@ fun SettingsPermissionsScreen(
                   label = { LtrTechnicalText(q) },
                 )
               }
-            }
-          }
-        }
-      }
-
-      item {
-        SectionHeader(
-          title = "خطة تطوير فيديوهاتك (14 مرحلة)",
-          subtitle = "متابعة التقدم المسجلة في PROGRESS.md",
-        )
-      }
-
-      items(VidehatakRoadmap.phases, key = { it.phaseNumber }) { phase ->
-        Card(
-          colors =
-            CardDefaults.cardColors(
-              containerColor =
-                if (phase.isCompleted) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.25f)
-                else MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (phase.isCompleted) {
-              Icon(
-                imageVector = Icons.Default.CheckCircle,
-                contentDescription = "مكتملة",
-                tint = MaterialTheme.colorScheme.tertiary,
-              )
-            } else {
-              TechnicalBadge(text = Formatters.wrapLtr("${phase.phaseNumber}/14"))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = phase.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = phase.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-              )
             }
           }
         }

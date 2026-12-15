@@ -27,6 +27,8 @@ data class WifiPortalStatus(
   val serverUrl: String = "",
   val ipAddress: String = "",
   val port: Int = 0,
+  val token: String = "",
+  val portalAccessUrl: String = "",
 )
 
 class WifiShareForegroundService : Service() {
@@ -49,6 +51,8 @@ class WifiShareForegroundService : Service() {
     val port = app.wifiHttpServer.start(scope)
     val ip = QrCodeGenerator.resolveLocalWifiIpAddress()
     val url = "http://$ip:$port"
+    val token = app.wifiHttpServer.activeToken
+    val accessUrl = if (token.isNotBlank()) "$url/?token=$token" else url
 
     _status.value =
       WifiPortalStatus(
@@ -56,6 +60,8 @@ class WifiShareForegroundService : Service() {
         serverUrl = url,
         ipAddress = ip,
         port = port,
+        token = token,
+        portalAccessUrl = accessUrl,
       )
 
     val notification = buildNotification(url)

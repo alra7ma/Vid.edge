@@ -326,8 +326,13 @@ object ProceduralCarrierGenerator {
         encoder.start()
 
         eglDisplay = android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY)
+        if (eglDisplay == android.opengl.EGL14.EGL_NO_DISPLAY) {
+          throw IllegalStateException("EGL display unavailable")
+        }
         val vers = IntArray(2)
-        android.opengl.EGL14.eglInitialize(eglDisplay, vers, 0, vers, 1)
+        if (!android.opengl.EGL14.eglInitialize(eglDisplay, vers, 0, vers, 1)) {
+          throw IllegalStateException("EGL initialization failed")
+        }
         val configAttrib =
           intArrayOf(
             android.opengl.EGL14.EGL_RED_SIZE, 8,
@@ -339,24 +344,36 @@ object ProceduralCarrierGenerator {
           )
         val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
         val numCfg = IntArray(1)
-        android.opengl.EGL14.eglChooseConfig(eglDisplay, configAttrib, 0, configs, 0, 1, numCfg, 0)
+        val chooseOk = android.opengl.EGL14.eglChooseConfig(eglDisplay, configAttrib, 0, configs, 0, 1, numCfg, 0)
+        val chosenConfig = configs[0]
+        if (!chooseOk || numCfg[0] <= 0 || chosenConfig == null) {
+          throw IllegalStateException("No compatible EGL config")
+        }
         eglContext =
           android.opengl.EGL14.eglCreateContext(
             eglDisplay,
-            configs[0],
+            chosenConfig,
             android.opengl.EGL14.EGL_NO_CONTEXT,
             intArrayOf(android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, android.opengl.EGL14.EGL_NONE),
             0,
           )
+        if (eglContext == android.opengl.EGL14.EGL_NO_CONTEXT) {
+          throw IllegalStateException("EGL context creation failed")
+        }
         eglSurface =
           android.opengl.EGL14.eglCreateWindowSurface(
             eglDisplay,
-            configs[0],
+            chosenConfig,
             inputSurface,
             intArrayOf(android.opengl.EGL14.EGL_NONE),
             0,
           )
-        android.opengl.EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+        if (eglSurface == android.opengl.EGL14.EGL_NO_SURFACE) {
+          throw IllegalStateException("EGL surface creation failed")
+        }
+        if (!android.opengl.EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+          throw IllegalStateException("eglMakeCurrent failed")
+        }
 
         muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var trackIndex = -1
@@ -365,10 +382,11 @@ object ProceduralCarrierGenerator {
 
         fun drain(eos: Boolean) {
           if (eos) encoder.signalEndOfInputStream()
+          var eosWait = 0
           while (true) {
             val outIdx = encoder.dequeueOutputBuffer(info, 10_000L)
             when {
-              outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos) break
+              outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos || ++eosWait >= 120) break
               outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                 if (!muxerStarted) {
                   trackIndex = muxer.addTrack(encoder.outputFormat)
@@ -377,6 +395,7 @@ object ProceduralCarrierGenerator {
                 }
               }
               outIdx >= 0 -> {
+                eosWait = 0
                 val outBuf = encoder.getOutputBuffer(outIdx)
                 if (outBuf != null && info.size > 0 && muxerStarted) {
                   if ((info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
@@ -388,6 +407,7 @@ object ProceduralCarrierGenerator {
                 encoder.releaseOutputBuffer(outIdx, false)
                 if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
               }
+              else -> if (!eos || ++eosWait >= 120) break
             }
           }
         }

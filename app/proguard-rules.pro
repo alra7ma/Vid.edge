@@ -18,6 +18,7 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class com.example.**$$serializer { *; }
+-keepnames class * implements kotlinx.serialization.internal.GeneratedSerializer
 -keepclassmembers class com.example.** {
     *** Companion;
 }
@@ -35,22 +36,16 @@
 -keep class com.yausername.ffmpeg.** { *; }
 -dontwarn com.yausername.**
 
-# ML Kit / Media3 / Zip4j / Biometric ship their own consumer ProGuard rules inside AARs.
-# Avoiding blanket `{ *; }` keeps lets R8 tree-shake unused classes and shrink Release DEX size.
--dontwarn com.google.mlkit.**
--dontwarn com.google.android.gms.**
--dontwarn androidx.media3.**
--dontwarn okhttp3.**
--dontwarn okio.**
+# Scoped TLS provider dontwarn rules only; AAR libraries ship their own consumer rules.
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
--dontwarn net.lingala.zip4j.**
 
-# Strip verbose/debug/info logs from Release bytecode
+# Strip verbose/debug/info/warning logs from Release bytecode
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);
     public static int v(...);
     public static int d(...);
     public static int i(...);
+    public static int w(...);
 }

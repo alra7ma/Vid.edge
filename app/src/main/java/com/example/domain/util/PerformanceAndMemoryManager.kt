@@ -287,6 +287,58 @@ object NetworkAndMediaSafety {
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
   }
 
+  fun isInternalPrivateUri(
+    rawUri: String,
+    packageName: String,
+    privateDirs: List<String> = emptyList(),
+  ): Boolean {
+    val clean = rawUri.trim()
+    if (clean.isBlank()) return false
+    val parsed = runCatching { java.net.URI(clean) }.getOrNull()
+    val scheme = parsed?.scheme?.lowercase() ?: if (clean.startsWith("/")) "file" else ""
+
+    if (scheme == "file" || scheme.isBlank()) {
+      val rawPath = parsed?.path ?: clean
+      val normalized =
+        runCatching { File(rawPath).canonicalPath }.getOrDefault(rawPath).replace('\\', '/')
+      if (normalized.contains("/data/data/$packageName/") ||
+        normalized == "/data/data/$packageName" ||
+        Regex("^/data/user/\\d+/$packageName(/|$)").containsMatchIn(normalized) ||
+        normalized.contains("/private_vault/") ||
+        normalized.endsWith("/private_vault")
+      ) {
+        return true
+      }
+      return privateDirs.any { dir ->
+        val normDir = dir.replace('\\', '/').trimEnd('/')
+        normDir.isNotBlank() && (normalized == normDir || normalized.startsWith("$normDir/"))
+      }
+    }
+
+    if (scheme == "content") {
+      val authority = parsed?.host?.lowercase().orEmpty()
+      val path = parsed?.path?.lowercase().orEmpty()
+      if (authority == "${packageName.lowercase()}.fileprovider") return true
+      if (path.contains("private_vault") || path.contains("/$packageName/".lowercase())) return true
+    }
+
+    return false
+  }
+
+  fun isInternalPrivateUri(context: Context, uri: Uri?): Boolean {
+    if (uri == null) return false
+    val privateDirs =
+      buildList {
+        runCatching { context.filesDir.canonicalPath }.getOrNull()?.let(::add)
+        runCatching { context.cacheDir.canonicalPath }.getOrNull()?.let(::add)
+        runCatching { context.dataDir.canonicalPath }.getOrNull()?.let(::add)
+        runCatching { context.getDatabasePath("videhatak_studio.db").parentFile?.canonicalPath }
+          .getOrNull()
+          ?.let(::add)
+      }
+    return isInternalPrivateUri(uri.toString(), context.packageName, privateDirs)
+  }
+
   fun isMediaUriAccessible(context: Context, uriString: String): Boolean {
     if (uriString.isBlank()) return false
     val uri = runCatching { uriString.toUri() }.getOrNull() ?: return false

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -93,7 +94,10 @@ private class SnifferJsBridge(
 ) {
   @JavascriptInterface
   fun onMediaUrlFound(url: String) {
-    if (url.isNotBlank()) onDiscovered(url)
+    val clean = url.trim()
+    if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+      onDiscovered(clean)
+    }
   }
 }
 
@@ -308,17 +312,22 @@ fun MediaSnifferWebViewScreen(
               )
             val cookieMgr = CookieManager.getInstance()
             cookieMgr.setAcceptCookie(true)
-            cookieMgr.setAcceptThirdPartyCookies(this, true)
+            cookieMgr.setAcceptThirdPartyCookies(this, false)
 
             settings.apply {
               javaScriptEnabled = true
               domStorageEnabled = true
+              allowFileAccess = false
+              allowContentAccess = false
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                safeBrowsingEnabled = true
+              }
               mediaPlaybackRequiresUserGesture = false
               useWideViewPort = true
               loadWithOverviewMode = true
               setSupportMultipleWindows(false)
               javaScriptCanOpenWindowsAutomatically = false
-              mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+              mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
 
             addJavascriptInterface(
@@ -361,16 +370,19 @@ fun MediaSnifferWebViewScreen(
                   view?.evaluateJavascript(
                     """
                     (function() {
+                      if (window.__videhatakSnifferTimer) {
+                        clearInterval(window.__videhatakSnifferTimer);
+                      }
                       function scanMedia() {
                         document.querySelectorAll('video, source, audio').forEach(function(el) {
                           var src = el.currentSrc || el.src;
-                          if (src && src.indexOf('http') === 0) {
+                          if (src && (src.indexOf('http://') === 0 || src.indexOf('https://') === 0)) {
                             VidehatakSniffer.onMediaUrlFound(src);
                           }
                         });
                       }
                       scanMedia();
-                      setInterval(scanMedia, 2500);
+                      window.__videhatakSnifferTimer = setInterval(scanMedia, 2500);
                     })();
                     """.trimIndent(),
                     null,
@@ -381,7 +393,12 @@ fun MediaSnifferWebViewScreen(
                   view: WebView?,
                   request: WebResourceRequest?,
                 ): Boolean {
-                  val target = request?.url?.toString().orEmpty()
+                  val uri = request?.url ?: return true
+                  val scheme = uri.scheme?.lowercase().orEmpty()
+                  if (scheme != "http" && scheme != "https") {
+                    return true
+                  }
+                  val target = uri.toString()
                   if (adBlockerEnabled && AdAndSnifferInterceptor.isBlockedAdOrTracker(target)) {
                     blockedPopupsCount++
                     return true
@@ -426,6 +443,10 @@ fun MediaSnifferWebViewScreen(
     onDispose {
       webViewRef?.let { wv ->
         runCatching {
+          wv.evaluateJavascript(
+            "if (window.__videhatakSnifferTimer) { clearInterval(window.__videhatakSnifferTimer); window.__videhatakSnifferTimer = null; }",
+            null,
+          )
           wv.stopLoading()
           wv.removeJavascriptInterface("VidehatakSniffer")
           wv.destroy()

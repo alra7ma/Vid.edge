@@ -19,6 +19,7 @@ import com.example.domain.model.ThemeMode
 import com.example.editor.automation.AutomationOutputStorage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -305,8 +306,11 @@ object EncryptedShareAndBackupEngine {
     }
   }
 
-  fun decodeBackupZipBytes(rawZipBytes: ByteArray): VidehatakFullBackupPayload? {
-    ZipInputStream(rawZipBytes.inputStream()).use { zip ->
+  fun decodeBackupZipBytes(rawZipBytes: ByteArray): VidehatakFullBackupPayload? =
+    decodeBackupZipStream(rawZipBytes.inputStream())
+
+  fun decodeBackupZipStream(inputStream: InputStream): VidehatakFullBackupPayload? {
+    ZipInputStream(inputStream).use { zip ->
       var entry = zip.nextEntry
       while (entry != null) {
         val cleanName = entry.name.substringAfterLast('/')
@@ -356,11 +360,12 @@ object EncryptedShareAndBackupEngine {
     settingsRepository: SettingsRepository,
   ): BackupRestoreSummary? =
     withContext(Dispatchers.IO) {
-      val raw =
+      val payload =
         runCatching {
-          context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+          context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            decodeBackupZipStream(input)
+          }
         }.getOrNull() ?: return@withContext null
-      val payload = decodeBackupZipBytes(raw) ?: return@withContext null
 
       // Restore Settings
       val cur = settingsRepository.settingsFlow.first()

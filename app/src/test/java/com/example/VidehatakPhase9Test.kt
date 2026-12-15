@@ -7,7 +7,6 @@ import com.example.editor.doctor.GifAndWebpStickerEngine
 import com.example.editor.doctor.MediaHealthReport
 import com.example.editor.doctor.PlatformTarget
 import com.example.editor.doctor.VideoDoctorComplianceAndDiffMath
-import com.example.ui.navigation.VidehatakRoadmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -178,11 +177,5 @@ class VidehatakPhase9Test {
     assertEquals("GIF89a", String(gif, 0, 6, StandardCharsets.US_ASCII))
     assertTrue(String(gif, StandardCharsets.US_ASCII).contains("NETSCAPE2.0"))
     assertEquals(0x3B, gif.last().toInt() and 0xFF)
-  }
-
-  @Test
-  fun roadmapMarksPhaseNineAsCompleted() {
-    val phase9 = VidehatakRoadmap.phases.first { it.phaseNumber == 9 }
-    assertTrue("Phase 9 should be marked completed in VidehatakRoadmap", phase9.isCompleted)
   }
 }

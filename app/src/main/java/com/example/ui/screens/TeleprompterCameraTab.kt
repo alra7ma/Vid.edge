@@ -240,7 +240,9 @@ fun TeleprompterCameraTab(
         AudioRoutingAndTriggerMonitor.startMonitor(context, scope, state.selectedAudioInputId) { speaking, clap, _ ->
           voiceSpeakingNow = speaking
           if (clap && clapToRecordEnabled && !isRecording) {
-            scope.launch { startRecordingFn() }
+            ContextCompat.getMainExecutor(context).execute {
+              if (!isRecording) startRecordingFn()
+            }
           }
         }
       } else null
@@ -267,9 +269,10 @@ fun TeleprompterCameraTab(
       FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build()
     )
   }
+  var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
   DisposableEffect(Unit) {
     onDispose {
-      runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+      runCatching { cameraProviderRef?.unbindAll() }
       analysisExecutor.shutdown()
       runCatching { faceDetector.close() }
     }
@@ -287,7 +290,8 @@ fun TeleprompterCameraTab(
     if (!hasCameraPerm) return@LaunchedEffect
     val future = ProcessCameraProvider.getInstance(context)
     future.addListener({
-      val provider = future.get()
+      val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
+      cameraProviderRef = provider
       val preview = Preview.Builder().build().also { it.surfaceProvider = pv.surfaceProvider }
       val rec = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
       val vc = VideoCapture.withOutput(rec)
@@ -326,7 +330,9 @@ fun TeleprompterCameraTab(
                 viewModel.updateTelemetry(res.snapshot)
 
                 if (latestMotionTrigger && !latestIsRecording && res.snapshot.motionDeltaPercent >= 4.5f) {
-                  scope.launch { startRecordingFn() }
+                  ContextCompat.getMainExecutor(context).execute {
+                    if (!latestIsRecording) startRecordingFn()
+                  }
                 }
               }
               val mediaImg = proxy.image
@@ -335,7 +341,9 @@ fun TeleprompterCameraTab(
                 faceDetector.process(inp)
                   .addOnSuccessListener { faces ->
                     if (faces.isNotEmpty() && !latestIsRecording && latestFaceTrigger) {
-                      startRecordingFn()
+                      ContextCompat.getMainExecutor(context).execute {
+                        if (!latestIsRecording) startRecordingFn()
+                      }
                     }
                   }
                   .addOnCompleteListener { proxy.close() }

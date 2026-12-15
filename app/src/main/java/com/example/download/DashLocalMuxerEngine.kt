@@ -100,6 +100,69 @@ object DashLocalMuxerEngine {
       }
     }
 
+  suspend fun remuxSingleFileToMp4(
+    inputFile: File,
+    outputMp4: File,
+  ): Boolean =
+    withContext(Dispatchers.IO) {
+      val extractor = MediaExtractor()
+      var muxer: MediaMuxer? = null
+      try {
+        extractor.setDataSource(inputFile.absolutePath)
+        muxer = MediaMuxer(outputMp4.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+
+        var srcVideoTrack = -1
+        var muxVideoTrack = -1
+        var srcAudioTrack = -1
+        var muxAudioTrack = -1
+        var maxBuf = 512 * 1024
+
+        for (i in 0 until extractor.trackCount) {
+          val fmt = extractor.getTrackFormat(i)
+          val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+          if (srcVideoTrack < 0 && mime.startsWith("video/")) {
+            srcVideoTrack = i
+            muxVideoTrack = muxer.addTrack(fmt)
+            if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+              maxBuf = maxOf(maxBuf, fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+            }
+          } else if (srcAudioTrack < 0 && mime.startsWith("audio/")) {
+            srcAudioTrack = i
+            muxAudioTrack = muxer.addTrack(fmt)
+            if (fmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+              maxBuf = maxOf(maxBuf, fmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+            }
+          }
+        }
+
+        if (muxVideoTrack < 0 && muxAudioTrack < 0) return@withContext false
+
+        muxer.start()
+        val buffer = ByteBuffer.allocate(maxBuf)
+        val info = MediaCodec.BufferInfo()
+
+        if (srcVideoTrack >= 0 && muxVideoTrack >= 0) {
+          extractor.selectTrack(srcVideoTrack)
+          extractor.seekTo(0L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+          copyTrackSamples(extractor, muxer, muxVideoTrack, buffer, info)
+          extractor.unselectTrack(srcVideoTrack)
+        }
+        if (srcAudioTrack >= 0 && muxAudioTrack >= 0) {
+          extractor.selectTrack(srcAudioTrack)
+          extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+          copyTrackSamples(extractor, muxer, muxAudioTrack, buffer, info)
+        }
+
+        muxer.stop()
+        true
+      } catch (_: Exception) {
+        false
+      } finally {
+        runCatching { muxer?.release() }
+        runCatching { extractor.release() }
+      }
+    }
+
   private fun copyTrackSamples(
     extractor: MediaExtractor,
     muxer: MediaMuxer,
