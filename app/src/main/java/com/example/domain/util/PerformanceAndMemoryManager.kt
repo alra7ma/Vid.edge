@@ -98,13 +98,12 @@ object PerformanceAndMemoryManager {
 
   fun onTrimMemory(level: Int) {
     when {
-      level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> {
+      level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
         singleThumbnailCache.evictAll()
         timelineStripCache.evictAll()
         bitmapPool.clear()
       }
-      level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
+      level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
         singleThumbnailCache.trimToSize(maxCacheKb / 4)
         timelineStripCache.trimToSize(maxCacheKb / 4)
         bitmapPool.trimToHalf()

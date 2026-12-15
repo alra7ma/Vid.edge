@@ -248,9 +248,7 @@ object YoutubeDlExtractorService {
     root: JsonObject,
   ): ExtractedMediaDetails {
     val entriesJson = root.arr("entries")
-    val isPlaylist = entriesJson != null && entriesJson.isNotEmpty()
-
-    if (isPlaylist && entriesJson != null) {
+    if (!entriesJson.isNullOrEmpty()) {
       val entries = mutableListOf<ExtractedPlaylistEntry>()
       for (i in entriesJson.indices) {
         val obj = runCatching { entriesJson[i].jsonObject }.getOrNull() ?: continue

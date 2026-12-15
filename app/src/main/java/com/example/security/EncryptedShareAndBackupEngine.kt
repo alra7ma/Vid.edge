@@ -306,9 +306,6 @@ object EncryptedShareAndBackupEngine {
     }
   }
 
-  fun decodeBackupZipBytes(rawZipBytes: ByteArray): VidehatakFullBackupPayload? =
-    decodeBackupZipStream(rawZipBytes.inputStream())
-
   fun decodeBackupZipStream(inputStream: InputStream): VidehatakFullBackupPayload? {
     ZipInputStream(inputStream).use { zip ->
       var entry = zip.nextEntry

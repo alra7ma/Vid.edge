@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MovieCreation
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -82,7 +83,12 @@ internal fun StudioHeroBanner(
           Modifier.matchParentSize()
             .background(
               Brush.verticalGradient(
-                colors = listOf(Color(0xBB090D16), Color(0xDD090D16), Color(0xF5090D16))
+                colors = listOf(Color(0x9E090D16), Color(0xD6090D16), Color(0xF7090D16))
+              )
+            )
+            .background(
+              Brush.horizontalGradient(
+                colors = listOf(Color(0x2EE5B95C), Color.Transparent, Color(0x2438BDF8))
               )
             )
       )
@@ -185,18 +191,20 @@ internal fun QuickStudioActionTile(
   onClick: () -> Unit,
 ) {
   Card(
-    modifier = modifier.clickable(onClick = onClick),
+    modifier = modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+    border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
+    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     shape = MaterialTheme.shapes.medium,
   ) {
     Row(
-      modifier = Modifier.padding(12.dp),
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 13.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Surface(
         color = accent.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.3f)),
         shape = RoundedCornerShape(12.dp),
       ) {
         Icon(
@@ -206,7 +214,7 @@ internal fun QuickStudioActionTile(
           modifier = Modifier.padding(9.dp).size(22.dp),
         )
       }
-      Column(modifier = Modifier.weight(1f)) {
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
           text = title,
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -221,6 +229,55 @@ internal fun QuickStudioActionTile(
           overflow = TextOverflow.Ellipsis,
         )
       }
+    }
+  }
+}
+
+@Composable
+internal fun QuickResumeProjectBanner(
+  project: ProjectEntity,
+  onResume: () -> Unit,
+) {
+  Card(
+    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onResume),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+    shape = MaterialTheme.shapes.medium,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Surface(
+        color = MaterialTheme.colorScheme.primary,
+        shape = RoundedCornerShape(10.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Default.PlayArrow,
+          contentDescription = "استئناف المشروع",
+          tint = MaterialTheme.colorScheme.onPrimary,
+          modifier = Modifier.padding(8.dp).size(20.dp),
+        )
+      }
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "استئناف آخر مشروع: ${project.title}",
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        LtrTechnicalText(
+          text = "${project.targetResolution} · ${project.aspectRatio}",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      TechnicalBadge(
+        text = "متابعة",
+        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+        contentColor = MaterialTheme.colorScheme.primary,
+      )
     }
   }
 }

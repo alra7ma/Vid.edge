@@ -147,7 +147,7 @@ object VideoDoctorComplianceAndDiffMath {
           CheckSeverity.PASS -> 100
           CheckSeverity.WARN -> 65
           CheckSeverity.FAIL -> 15
-        }.toInt()
+        }
       }
     val score = (passWeight / checks.size.coerceAtLeast(1)).coerceIn(0, 100)
     val ready = checks.none { it.severity == CheckSeverity.FAIL }

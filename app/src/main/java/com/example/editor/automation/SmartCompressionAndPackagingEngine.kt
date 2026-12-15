@@ -437,8 +437,8 @@ object SmartCompressionAndPackagingEngine {
 
         if (directAudioExtractor !== aExt) runCatching { directAudioExtractor.release() }
         runCatching {
-          muxer?.stop()
-          muxer?.release()
+          muxer.stop()
+          muxer.release()
         }
         muxer = null
 

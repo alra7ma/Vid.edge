@@ -123,6 +123,16 @@ fun StudioHomeScreen(
       onPickScanFolder = onPickScanFolder,
     )
 
+  val categoryCounts =
+    remember(allTools) {
+      buildMap {
+        put(StudioToolCategory.ALL, allTools.size)
+        StudioToolCategory.entries
+          .filter { it != StudioToolCategory.ALL }
+          .forEach { cat -> put(cat, allTools.count { it.category == cat }) }
+      }
+    }
+
   val visibleTools =
     remember(allTools, selectedCategory, toolSearchQuery) {
       val q = toolSearchQuery.trim()
@@ -149,6 +159,15 @@ fun StudioHomeScreen(
           onCreateDraft = { showCreateDialog = true },
           onOpenSaveFolderSettings = onOpenSettings,
         )
+      }
+
+      studioState.projects.firstOrNull()?.let { latestProject ->
+        item(key = "quick_resume_${latestProject.id}") {
+          QuickResumeProjectBanner(
+            project = latestProject,
+            onResume = { onOpenProjectInEditor(latestProject) },
+          )
+        }
       }
 
       item {
@@ -303,10 +322,11 @@ fun StudioHomeScreen(
 
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(StudioToolCategory.entries) { cat ->
+              val count = categoryCounts[cat] ?: 0
               FilterChip(
                 selected = selectedCategory == cat,
                 onClick = { selectedCategory = cat },
-                label = { Text(cat.labelAr, maxLines = 1) },
+                label = { Text("${cat.labelAr} ($count)", maxLines = 1) },
                 modifier = Modifier.testTag("tool_cat_${cat.name}"),
               )
             }
@@ -364,7 +384,7 @@ fun StudioHomeScreen(
           val rows = toolsInCat.chunked(2)
           items(rows, key = { row -> row.joinToString("_") { it.testTag } }) { pair ->
             Row(
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier.fillMaxWidth().animateItem(),
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               QuickStudioActionTile(

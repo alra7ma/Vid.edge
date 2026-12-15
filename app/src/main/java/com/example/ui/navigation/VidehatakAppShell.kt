@@ -31,9 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -344,18 +347,49 @@ fun VidehatakAppShell(
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useRail = maxWidth >= 700.dp && !hideChrome
 
+    val navBarItemColors =
+      NavigationBarItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.primary,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    val navRailItemColors =
+      NavigationRailItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.primary,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
     Scaffold(
       contentWindowInsets = if (isPlayerFullscreen) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
-      snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+      snackbarHost = {
+        SnackbarHost(hostState = snackbarHostState) { data ->
+          Snackbar(
+            snackbarData = data,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            actionColor = MaterialTheme.colorScheme.primary,
+            shape = MaterialTheme.shapes.medium,
+          )
+        }
+      },
       containerColor = MaterialTheme.colorScheme.background,
       bottomBar = {
         if (!useRail && !hideChrome) {
-          NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+          NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+          ) {
             topNavItems.forEach { item ->
               val selected = isTopRouteSelected(item.route, currentDestination)
               NavigationBarItem(
                 selected = selected,
                 onClick = { navigateTop(item.route) },
+                colors = navBarItemColors,
                 icon = {
                   Icon(
                     imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -378,6 +412,7 @@ fun VidehatakAppShell(
               NavigationRailItem(
                 selected = selected,
                 onClick = { navigateTop(item.route) },
+                colors = navRailItemColors,
                 icon = {
                   Icon(
                     imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
