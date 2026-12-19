@@ -380,7 +380,8 @@ object VideoDoctorAnalysisEngine {
           if (!ext.advance()) break
         }
 
-        runCatching { muxer.stop(); muxer.release() }
+        runCatching { muxer?.stop() }
+        runCatching { muxer?.release() }
         muxer = null
 
         val base = AutomationOutputStorage.sanitizeFileName(probe.displayName.substringBeforeLast('.'), "synced")
@@ -390,7 +391,8 @@ object VideoDoctorAnalysisEngine {
         null
       } finally {
         runCatching { ext.release() }
-        runCatching { muxer.stop(); muxer.release() }
+        runCatching { muxer?.stop() }
+        runCatching { muxer?.release() }
         outFile.delete()
       }
     }
