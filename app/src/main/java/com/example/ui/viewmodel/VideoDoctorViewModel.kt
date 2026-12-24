@@ -10,16 +10,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.data.local.db.dao.MediaAndSystemDao
-import com.example.data.local.db.entity.TaskLogEntity
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.SettingsRepository
+import com.example.domain.model.AppSettings
 import com.example.domain.model.MediaAsset
-import com.example.editor.MlKitVisionEngine
-import com.example.editor.TimelineClip
 import com.example.editor.automation.AutomationOutputStorage
 import com.example.editor.automation.PersistedAutomationOutput
 import com.example.editor.doctor.AdvancedGifConfig
@@ -44,19 +41,13 @@ import com.example.editor.doctor.VideoDoctorComplianceAndDiffMath
 import com.example.editor.doctor.VisualDiffResult
 import com.example.player.ClipAndPaletteEngine
 import com.example.wallpaper.VidehatakLiveWallpaperService
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class VideoDoctorUiState(
   val libraryMedia: List<MediaAsset> = emptyList(),
@@ -99,49 +90,49 @@ data class VideoDoctorUiState(
 
 class VideoDoctorViewModel(
   application: Application,
-  private val mediaDao: MediaAndSystemDao,
+  internal val mediaDao: MediaAndSystemDao,
   private val mediaRepository: MediaRepository,
-  private val settingsRepository: SettingsRepository,
+  internal val settingsRepository: SettingsRepository,
 ) : AndroidViewModel(application) {
 
-  private val ctx get() = getApplication<Application>()
+  internal val ctx get() = getApplication<Application>()
 
-  private val healthReport = MutableStateFlow<MediaHealthReport?>(null)
+  internal val healthReport = MutableStateFlow<MediaHealthReport?>(null)
   private val selectedPlatform = MutableStateFlow(PlatformTarget.YOUTUBE_SHORTS)
   private val safeZoneOverlayEnabled = MutableStateFlow(true)
-  private val previewFrameBitmap = MutableStateFlow<Bitmap?>(null)
-  private val compareUriString = MutableStateFlow("")
+  internal val previewFrameBitmap = MutableStateFlow<Bitmap?>(null)
+  internal val compareUriString = MutableStateFlow("")
   private val compareDisplayName = MutableStateFlow("")
-  private val visualDiffResult = MutableStateFlow<VisualDiffResult?>(null)
+  internal val visualDiffResult = MutableStateFlow<VisualDiffResult?>(null)
   private val splitComparisonStyle = MutableStateFlow(SplitComparisonStyle.SWEEP_SLIDER)
-  private val audioSyncOffsetMs = MutableStateFlow(0L)
-  private val isSyncPreviewPlaying = MutableStateFlow(false)
-  private val publishKitTitle = MutableStateFlow("حزمة نشر فيديوهاتك")
-  private val publishKitSrtText = MutableStateFlow("")
-  private val lastPublishKit = MutableStateFlow<PublishKitResult?>(null)
-  private val inspectTimestampMs = MutableStateFlow(1000L)
-  private val ocrResult = MutableStateFlow<FrameOcrResult?>(null)
-  private val frameIntervalSec = MutableStateFlow(2f)
-  private val lastFrameBundle = MutableStateFlow<FrameExportBundleResult?>(null)
+  internal val audioSyncOffsetMs = MutableStateFlow(0L)
+  internal val isSyncPreviewPlaying = MutableStateFlow(false)
+  internal val publishKitTitle = MutableStateFlow("حزمة نشر فيديوهاتك")
+  internal val publishKitSrtText = MutableStateFlow("")
+  internal val lastPublishKit = MutableStateFlow<PublishKitResult?>(null)
+  internal val inspectTimestampMs = MutableStateFlow(1000L)
+  internal val ocrResult = MutableStateFlow<FrameOcrResult?>(null)
+  internal val frameIntervalSec = MutableStateFlow(2f)
+  internal val lastFrameBundle = MutableStateFlow<FrameExportBundleResult?>(null)
   private val contactCols = MutableStateFlow(4)
   private val contactRows = MutableStateFlow(3)
-  private val spriteResult = MutableStateFlow<SpriteSheetResult?>(null)
-  private val gifConfig = MutableStateFlow(AdvancedGifConfig())
-  private val stickerConfig = MutableStateFlow(AnimatedWebpStickerConfig())
-  private val thumbConfig = MutableStateFlow(ThumbnailStudioConfig())
-  private val thumbPreviewBitmap = MutableStateFlow<Bitmap?>(null)
+  internal val spriteResult = MutableStateFlow<SpriteSheetResult?>(null)
+  internal val gifConfig = MutableStateFlow(AdvancedGifConfig())
+  internal val stickerConfig = MutableStateFlow(AnimatedWebpStickerConfig())
+  internal val thumbConfig = MutableStateFlow(ThumbnailStudioConfig())
+  internal val thumbPreviewBitmap = MutableStateFlow<Bitmap?>(null)
   private val splitScreenConfig = MutableStateFlow(SplitScreenVideoConfig())
   private val deviceMockupConfig = MutableStateFlow(DeviceMockupConfig())
-  private val isBusy = MutableStateFlow(false)
-  private val progressPercent = MutableStateFlow(0)
-  private val progressMessage = MutableStateFlow("")
-  private val statusMessage = MutableStateFlow<String?>(null)
-  private val recentOutputs = MutableStateFlow<List<PersistedAutomationOutput>>(emptyList())
+  internal val isBusy = MutableStateFlow(false)
+  internal val progressPercent = MutableStateFlow(0)
+  internal val progressMessage = MutableStateFlow("")
+  internal val statusMessage = MutableStateFlow<String?>(null)
+  internal val recentOutputs = MutableStateFlow<List<PersistedAutomationOutput>>(emptyList())
 
   private var syncVideoPlayer: ExoPlayer? = null
   private var syncAudioPlayer: ExoPlayer? = null
-  private var syncLoopJob: Job? = null
-  private var thumbBaseBitmap: Bitmap? = null
+  internal var syncLoopJob: Job? = null
+  internal var thumbBaseBitmap: Bitmap? = null
 
   private val coreFlow =
     combine(
@@ -245,7 +236,7 @@ class VideoDoctorViewModel(
     }.also { syncVideoPlayer = it }
   }
 
-  private fun obtainSyncAudioPlayer(): ExoPlayer {
+  internal fun obtainSyncAudioPlayer(): ExoPlayer {
     syncAudioPlayer?.let { return it }
     return ExoPlayer.Builder(ctx).build().apply {
       volume = 1f
@@ -253,42 +244,7 @@ class VideoDoctorViewModel(
     }.also { syncAudioPlayer = it }
   }
 
-  fun selectPrimaryVideo(uriString: String) {
-    viewModelScope.launch {
-      isBusy.value = true
-      progressPercent.value = 15
-      progressMessage.value = "فحص المواصفات وصحة الذرات وحساب SHA-256..."
-      val report = VideoDoctorAnalysisEngine.inspectMediaHealth(ctx, uriString)
-      healthReport.value = report
-      inspectTimestampMs.value = (report.durationMs / 3L).coerceAtMost(report.durationMs)
-      publishKitTitle.value = report.displayName.substringBeforeLast('.')
-      gifConfig.value = gifConfig.value.copy(startMs = 0L, endMs = report.durationMs.coerceAtMost(4000L))
-      stickerConfig.value = stickerConfig.value.copy(startMs = 0L, endMs = report.durationMs.coerceAtMost(2800L))
-
-      val bmp = ClipAndPaletteEngine.extractFrameAt(ctx, uriString.toUri(), inspectTimestampMs.value)
-      previewFrameBitmap.value = bmp
-      if (bmp != null) {
-        thumbBaseBitmap = bmp
-        val pal = ClipAndPaletteEngine.extractDominantPalette(bmp)
-        thumbConfig.value = thumbConfig.value.copy(primaryColorArgb = pal.vibrant, accentColorArgb = pal.secondaryGlow)
-        refreshThumbnailPreview()
-      }
-
-      // Prepare Live Sync players
-      val vP = obtainSyncVideoPlayer()
-      val aP = obtainSyncAudioPlayer()
-      vP.setMediaItem(MediaItem.fromUri(uriString.toUri()))
-      aP.setMediaItem(MediaItem.fromUri(uriString.toUri()))
-      vP.prepare(); aP.prepare()
-      vP.playWhenReady = false; aP.playWhenReady = false
-      isSyncPreviewPlaying.value = false
-
-      isBusy.value = false
-      progressPercent.value = 0
-      progressMessage.value = ""
-      statusMessage.value = "تم فحص ${report.displayName} بنجاح"
-    }
-  }
+  fun selectPrimaryVideo(uriString: String) = performSelectPrimaryVideo(uriString)
 
   fun selectCompareVideo(uriString: String) {
     viewModelScope.launch {
@@ -305,7 +261,7 @@ class VideoDoctorViewModel(
   fun repairContainerNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("إصلاح تغليف الحاوية") { folder ->
+    runDoctorSingleOutputTask("إصلاح تغليف الحاوية") { folder ->
       VideoDoctorAnalysisEngine.repairMediaContainer(ctx, h.uriString, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -316,7 +272,7 @@ class VideoDoctorViewModel(
     val h = healthReport.value ?: return
     val p = selectedPlatform.value
     if (isBusy.value) return
-    runSingleOutputTask("الإصلاح التلقائي لـ ${p.labelAr}") { folder ->
+    runDoctorSingleOutputTask("الإصلاح التلقائي لـ ${p.labelAr}") { folder ->
       VideoDoctorAnalysisEngine.autoFixForPlatform(ctx, h, p, folder) { pct, msg ->
         progressPercent.value = pct; progressMessage.value = msg
       }
@@ -326,34 +282,21 @@ class VideoDoctorViewModel(
   fun stripMetadataNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("مسح البيانات الوصفية") { folder ->
+    runDoctorSingleOutputTask("مسح البيانات الوصفية") { folder ->
       VideoDoctorAnalysisEngine.stripMetadataLossless(ctx, h.uriString, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
     }
   }
 
-  fun runVisualDiffNow() {
-    val a = healthReport.value?.uriString ?: return
-    val b = compareUriString.value.takeIf { it.isNotBlank() } ?: return
-    viewModelScope.launch {
-      isBusy.value = true
-      progressMessage.value = "حساب PSNR / SSIM وخريطة الفروقات..."
-      val diff = VideoDoctorAnalysisEngine.computeVisualDiffAtTimestamp(ctx, a, b, inspectTimestampMs.value)
-      visualDiffResult.value = diff
-      isBusy.value = false
-      progressMessage.value = ""
-      statusMessage.value = diff?.let { "PSNR: ${"%.1f".format(it.metrics.psnrDb)} dB • SSIM: ${"%.3f".format(it.metrics.ssimScore)}" }
-    }
-  }
-
+  fun runVisualDiffNow() = performRunVisualDiffNow()
   fun setSplitComparisonStyle(style: SplitComparisonStyle) { splitComparisonStyle.value = style }
 
   fun exportBeforeAfterSplitVideo() {
     val a = healthReport.value?.uriString ?: return
     val b = compareUriString.value.takeIf { it.isNotBlank() } ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير فيديو مقارنة قبل/بعد") { folder ->
+    runDoctorSingleOutputTask("تصدير فيديو مقارنة قبل/بعد") { folder ->
       ThumbnailAndMockupStudioEngine.exportBeforeAfterSplitVideo(ctx, a, b, splitComparisonStyle.value, 10, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -370,37 +313,12 @@ class VideoDoctorViewModel(
     }
   }
 
-  fun toggleLiveAudioSyncPreview() {
-    val h = healthReport.value ?: return
-    val vP = obtainSyncVideoPlayer()
-    val aP = obtainSyncAudioPlayer()
-    if (isSyncPreviewPlaying.value) {
-      vP.pause(); aP.pause()
-      isSyncPreviewPlaying.value = false
-      syncLoopJob?.cancel()
-    } else {
-      val startPos = vP.currentPosition.coerceIn(0L, h.durationMs)
-      aP.seekTo((startPos - audioSyncOffsetMs.value).coerceAtLeast(0L))
-      vP.play(); aP.play()
-      isSyncPreviewPlaying.value = true
-      syncLoopJob?.cancel()
-      syncLoopJob =
-        viewModelScope.launch {
-          while (isActive && isSyncPreviewPlaying.value) {
-            val expectedAudio = (vP.currentPosition - audioSyncOffsetMs.value).coerceAtLeast(0L)
-            if (kotlin.math.abs(aP.currentPosition - expectedAudio) > 85L) {
-              aP.seekTo(expectedAudio)
-            }
-            delay(250L)
-          }
-        }
-    }
-  }
+  fun toggleLiveAudioSyncPreview() = performToggleLiveAudioSyncPreview()
 
   fun applyAudioSyncOffsetLossless() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تطبيق تزامن الصوت (${audioSyncOffsetMs.value}ms)") { folder ->
+    runDoctorSingleOutputTask("تطبيق تزامن الصوت (${audioSyncOffsetMs.value}ms)") { folder ->
       VideoDoctorAnalysisEngine.applyAudioSyncOffsetLossless(ctx, h.uriString, audioSyncOffsetMs.value, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -412,32 +330,7 @@ class VideoDoctorViewModel(
     publishKitSrtText.value = srt
   }
 
-  fun generateSocialPublishKit() {
-    val h = healthReport.value ?: return
-    if (isBusy.value) return
-    viewModelScope.launch {
-      isBusy.value = true
-      val settings = settingsRepository.settingsFlow.first()
-      val kit =
-        PublishKitAndReportEngine.generateSocialPublishKit(
-          context = ctx,
-          sourceUriString = h.uriString,
-          kitTitle = publishKitTitle.value,
-          coverBitmap = thumbPreviewBitmap.value,
-          chapters = emptyList(),
-          srtOverride = publishKitSrtText.value,
-          saveFolderUriString = settings.saveFolderUri,
-        ) { p, m -> progressPercent.value = p; progressMessage.value = m }
-      lastPublishKit.value = kit
-      if (kit != null) {
-        logTask("توليد حزمة النشر الكاملة", kit.kitFolderName, kit.totalSizeBytes)
-        statusMessage.value = "تم إنشاء مجلد حزمة النشر: ${kit.kitFolderName}"
-      } else {
-        statusMessage.value = "تعذر إنشاء حزمة النشر"
-      }
-      isBusy.value = false; progressPercent.value = 0; progressMessage.value = ""
-    }
-  }
+  fun generateSocialPublishKit() = performGenerateSocialPublishKit()
 
   fun updateInspectTimestamp(tsMs: Long) {
     val h = healthReport.value ?: return
@@ -451,20 +344,7 @@ class VideoDoctorViewModel(
     }
   }
 
-  fun runFrameOcrNow() {
-    val h = healthReport.value ?: return
-    if (isBusy.value) return
-    viewModelScope.launch {
-      isBusy.value = true
-      progressMessage.value = "قراءة النص من الإطار عبر Google ML Kit..."
-      val res = OcrAndFrameSheetEngine.extractFrameOcr(ctx, h.uriString, inspectTimestampMs.value)
-      ocrResult.value = res
-      isBusy.value = false; progressMessage.value = ""
-      statusMessage.value =
-        if (res != null && res.fullText.isNotBlank()) "تم استخراج ${res.blocks.size} كتلة نصية"
-        else "لم يتم العثور على نص واضح في هذا الإطار"
-    }
-  }
+  fun runFrameOcrNow() = performRunFrameOcrNow()
 
   fun copyTextToClipboard(text: String) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
@@ -473,62 +353,25 @@ class VideoDoctorViewModel(
   }
 
   fun setFrameIntervalSec(sec: Float) { frameIntervalSec.value = sec.coerceIn(0.5f, 30f) }
-
-  fun exportSequentialFramesNow(asPng: Boolean = false) {
-    val h = healthReport.value ?: return
-    if (isBusy.value) return
-    viewModelScope.launch {
-      isBusy.value = true
-      val settings = settingsRepository.settingsFlow.first()
-      val bundle =
-        OcrAndFrameSheetEngine.exportSequentialFrames(ctx, h.uriString, frameIntervalSec.value, 30, asPng, settings.saveFolderUri) { p, m ->
-          progressPercent.value = p; progressMessage.value = m
-        }
-      lastFrameBundle.value = bundle
-      if (bundle != null) {
-        logTask("استخراج لقطات متتابعة", "${bundle.exportedCount} لقطة", bundle.totalSizeBytes)
-        statusMessage.value = "تم استخراج ${bundle.exportedCount} لقطة داخل ${bundle.folderDisplayName}"
-      }
-      isBusy.value = false; progressPercent.value = 0; progressMessage.value = ""
-    }
-  }
-
+  fun exportSequentialFramesNow(asPng: Boolean = false) = performExportSequentialFramesNow(asPng)
   fun setContactGrid(cols: Int, rows: Int) { contactCols.value = cols; contactRows.value = rows }
 
   fun exportContactSheetNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("إنتاج ورقة المعاينة Contact Sheet") { folder ->
+    runDoctorSingleOutputTask("إنتاج ورقة المعاينة Contact Sheet") { folder ->
       OcrAndFrameSheetEngine.generateContactSheet(ctx, h.uriString, contactCols.value, contactRows.value, h, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
     }
   }
 
-  fun exportSpriteSheetNow() {
-    val h = healthReport.value ?: return
-    if (isBusy.value) return
-    viewModelScope.launch {
-      isBusy.value = true
-      val settings = settingsRepository.settingsFlow.first()
-      val res =
-        OcrAndFrameSheetEngine.generateSpriteSheetAndVtt(ctx, h.uriString, 5, 4, 192, settings.saveFolderUri) { p, m ->
-          progressPercent.value = p; progressMessage.value = m
-        }
-      spriteResult.value = res
-      if (res != null) {
-        recentOutputs.value = listOf(PersistedAutomationOutput(res.imageUriString, res.displayName, res.sizeBytes, "image/jpeg")) + recentOutputs.value
-        logTask("توليد Sprite Sheet + WebVTT", res.displayName, res.sizeBytes)
-        statusMessage.value = "تم تصدير Sprite Sheet + WebVTT بنجاح"
-      }
-      isBusy.value = false; progressPercent.value = 0; progressMessage.value = ""
-    }
-  }
+  fun exportSpriteSheetNow() = performExportSpriteSheetNow()
 
   fun exportPdfSummaryNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير تقرير PDF") { folder ->
+    runDoctorSingleOutputTask("تصدير تقرير PDF") { folder ->
       PublishKitAndReportEngine.exportSummaryPdf(ctx, h, uiState.value.complianceReport, ocrResult.value, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -538,7 +381,7 @@ class VideoDoctorViewModel(
   fun exportHtml5AlbumNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير ألبوم HTML5 الذاتي") { folder ->
+    runDoctorSingleOutputTask("تصدير ألبوم HTML5 الذاتي") { folder ->
       PublishKitAndReportEngine.exportSelfContainedHtml5Album(ctx, h, uiState.value.complianceReport, ocrResult.value, 9, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -551,7 +394,7 @@ class VideoDoctorViewModel(
   fun exportAdvancedGifNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير GIF متقدم") { folder ->
+    runDoctorSingleOutputTask("تصدير GIF متقدم") { folder ->
       GifAndWebpStickerEngine.exportAdvancedGif(ctx, h.uriString, gifConfig.value, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -561,7 +404,7 @@ class VideoDoctorViewModel(
   fun exportWebpStickerNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير ملصق 512×512 WebP") { folder ->
+    runDoctorSingleOutputTask("تصدير ملصق 512×512 WebP") { folder ->
       GifAndWebpStickerEngine.exportAnimatedWebpSticker(ctx, h.uriString, stickerConfig.value, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -573,43 +416,13 @@ class VideoDoctorViewModel(
     refreshThumbnailPreview()
   }
 
-  fun pickBestSmilingFrameForThumbnail() {
-    val h = healthReport.value ?: return
-    if (isBusy.value) return
-    viewModelScope.launch {
-      isBusy.value = true
-      progressMessage.value = "بحث ML Kit عن أفضل لقطة مبتسمة للغلاف..."
-      val clip = TimelineClip(id = "doc_smile", sourceUri = h.uriString, displayName = h.displayName, sourceDurationMs = h.durationMs, trimStartMs = 0L, trimEndMs = h.durationMs)
-      val list = MlKitVisionEngine.findBestSmilingFrames(ctx, clip, sampleCount = 12)
-      val best = list.firstOrNull()
-      if (best != null) {
-        val bmp = AutomationOutputStorage.decodeSampledBitmap(ctx, best.previewUriString.toUri(), 1280)
-        if (bmp != null) {
-          thumbBaseBitmap = bmp
-          val pal = ClipAndPaletteEngine.extractDominantPalette(bmp)
-          thumbConfig.value = thumbConfig.value.copy(primaryColorArgb = pal.vibrant, accentColorArgb = pal.secondaryGlow)
-          refreshThumbnailPreview()
-        }
-        statusMessage.value = "تم اختيار أفضل لقطة مبتسمة (${(best.smileScore * 100).roundToInt()}%) واستخراج ألوان Palette"
-      } else {
-        statusMessage.value = "لم يتم رصد ابتسامة واضحة — تم الإبقاء على اللقطة الحالية"
-      }
-      isBusy.value = false; progressMessage.value = ""
-    }
-  }
-
-  private fun refreshThumbnailPreview() {
-    val base = thumbBaseBitmap ?: previewFrameBitmap.value ?: return
-    viewModelScope.launch {
-      val rendered = ThumbnailAndMockupStudioEngine.renderThumbnail16x9(ctx, base, thumbConfig.value.copy(export1080p = false))
-      thumbPreviewBitmap.value = rendered
-    }
-  }
+  fun pickBestSmilingFrameForThumbnail() = performPickBestSmilingFrame()
+  internal fun refreshThumbnailPreview() = performRefreshThumbnailPreview()
 
   fun exportThumbnail16x9Now() {
     val base = thumbBaseBitmap ?: previewFrameBitmap.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير صورة مصغرة 16:9") { folder ->
+    runDoctorSingleOutputTask("تصدير صورة مصغرة 16:9") { folder ->
       val bmp = ThumbnailAndMockupStudioEngine.renderThumbnail16x9(ctx, base, thumbConfig.value)
       val res = ThumbnailAndMockupStudioEngine.saveThumbnailImage(ctx, bmp, thumbConfig.value.headline, folder)
       bmp.recycle()
@@ -622,7 +435,7 @@ class VideoDoctorViewModel(
     val a = healthReport.value?.uriString ?: return
     val b = compareUriString.value.takeIf { it.isNotBlank() } ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير فيديو الشاشة المقسمة") { folder ->
+    runDoctorSingleOutputTask("تصدير فيديو الشاشة المقسمة") { folder ->
       ThumbnailAndMockupStudioEngine.exportSplitScreenVideo(ctx, a, b, splitScreenConfig.value, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -633,7 +446,7 @@ class VideoDoctorViewModel(
   fun exportDeviceMockupNow() {
     val h = healthReport.value ?: return
     if (isBusy.value) return
-    runSingleOutputTask("تصدير إطار الهاتف الأنيق") { folder ->
+    runDoctorSingleOutputTask("تصدير إطار الهاتف الأنيق") { folder ->
       ThumbnailAndMockupStudioEngine.exportDeviceMockupVideo(ctx, h.uriString, deviceMockupConfig.value, folder) { p, m ->
         progressPercent.value = p; progressMessage.value = m
       }
@@ -646,36 +459,6 @@ class VideoDoctorViewModel(
       settingsRepository.setLiveWallpaperConfig(h.uriString, muted, scaleCrop)
       VidehatakLiveWallpaperService.launchSystemWallpaperPicker(ctx)
       statusMessage.value = "تم تعيين ${h.displayName} كخلفية حية — اضغط تعيين في نافذة النظام"
-    }
-  }
-
-  private fun runSingleOutputTask(title: String, block: suspend (String?) -> PersistedAutomationOutput?) {
-    viewModelScope.launch {
-      isBusy.value = true; progressPercent.value = 5; progressMessage.value = "جاري $title..."
-      val settings = settingsRepository.settingsFlow.first()
-      val out = runCatching { block(settings.saveFolderUri) }.getOrNull()
-      if (out != null) {
-        recentOutputs.value = listOf(out) + recentOutputs.value
-        logTask(title, out.displayName, out.sizeBytes)
-        statusMessage.value = "اكتمل $title: ${out.displayName}"
-      } else {
-        statusMessage.value = "تعذر إكمال $title"
-      }
-      isBusy.value = false; progressPercent.value = 0; progressMessage.value = ""
-    }
-  }
-
-  private suspend fun logTask(title: String, details: String, bytes: Long) {
-    withContext(Dispatchers.IO) {
-      mediaDao.insertTaskLog(
-        TaskLogEntity(
-          taskType = "VIDEO_DOCTOR",
-          title = title,
-          details = details,
-          bytesProcessed = bytes,
-          status = "SUCCESS",
-        )
-      )
     }
   }
 
@@ -694,7 +477,7 @@ class VideoDoctorViewModel(
   private data class SheetGifSub(val cols: Int, val rows: Int, val sprite: SpriteSheetResult?, val gif: AdvancedGifConfig, val sticker: AnimatedWebpStickerConfig)
   private data class OcrSheetPart(val ts: Long, val ocr: FrameOcrResult?, val iv: Float, val bundle: FrameExportBundleResult?, val sub: SheetGifSub)
   private data class StatusPart(val busy: Boolean, val pct: Int, val msg: String, val statusMsg: String?, val outputs: List<PersistedAutomationOutput>)
-  private data class StudioPart(val tc: ThumbnailStudioConfig, val tb: Bitmap?, val splitCfg: SplitScreenVideoConfig, val mockCfg: DeviceMockupConfig, val settings: com.example.domain.model.AppSettings, val status: StatusPart)
+  private data class StudioPart(val tc: ThumbnailStudioConfig, val tb: Bitmap?, val splitCfg: SplitScreenVideoConfig, val mockCfg: DeviceMockupConfig, val settings: AppSettings, val status: StatusPart)
 
   class Factory(
     private val application: Application,

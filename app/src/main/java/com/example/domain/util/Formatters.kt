@@ -64,4 +64,10 @@ object Formatters {
 
   fun formatHexColor(argb: Int): String =
     wrapLtr(String.format(Locale.ENGLISH, "#%06X", 0xFFFFFF and argb))
+
+  fun formatMillis(ms: Long): String =
+    wrapLtr(if (ms > 0L) "+$ms ms" else "$ms ms")
+
+  fun formatUrl(rawUrl: String): String =
+    wrapLtr(rawUrl.trim())
 }

@@ -10,7 +10,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,10 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Subtitles
@@ -65,7 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -75,10 +70,7 @@ import com.example.editor.EditorSubtitleCue
 import com.example.editor.SubtitleBurnInConfig
 import com.example.editor.SubtitleEditorEngine
 import com.example.editor.TimelineProjectState
-import com.example.editor.TrackType
 import com.example.ui.components.LtrTechnicalText
-import com.example.ui.components.TechnicalBadge
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -364,157 +356,26 @@ fun EditorSubtitlesAndSyncSheet(
           }
 
           1 -> {
-            item {
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172033))) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color(0xFF34D399))
-                    Text("مزامنة الكاميرات والمايك الخارجي (PCM Cross-Correlation)", style = MaterialTheme.typography.titleSmall)
-                  }
-                  Text(
-                    "يستخرج الغلاف الصوتي عبر MediaCodec ويحسب الترابط التلقائي لتوحيد وقت البداية مع المسار الرئيسي.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8),
-                  )
-                  lastSyncResult?.let { res ->
-                    TechnicalBadge(
-                      text = "آخر مزامنة: إزاحة ${res.offsetMs}ms · ثقة ${(res.confidence * 100).roundToInt()}%",
-                      containerColor = Color(0xFF0A3829),
-                      contentColor = Color(0xFF34D399),
-                    )
-                  }
-                }
-              }
-            }
-
-            val secondaryClips = project.clips.filter { it.trackType != TrackType.MAIN_VIDEO }
-            if (secondaryClips.isEmpty()) {
-              item {
-                Text(
-                  "أضف كاميرا ثانية على المسار V2 أو مايكروفون خارجي على A1 لإجراء المزامنة التلقائية.",
-                  color = Color(0xFF94A3B8),
-                  style = MaterialTheme.typography.bodyMedium,
-                )
-              }
-            } else {
-              items(secondaryClips, key = { it.id }) { secClip ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(secClip.displayName, fontWeight = FontWeight.Bold)
-                      Text("${secClip.trackType.labelAr} · يبدأ: ${Formatters.formatDuration(secClip.timelineStartMs)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
-                    }
-                    Button(
-                      onClick = { onSynchronizeClipAudio(secClip.id) },
-                      enabled = !isAnalyzing,
-                      modifier = Modifier.testTag("sync_clip_audio_btn"),
-                    ) {
-                      Text("مزامنة الآن")
-                    }
-                  }
-                }
-              }
-            }
+            audioSyncTabItems(
+              project = project,
+              isAnalyzing = isAnalyzing,
+              lastSyncResult = lastSyncResult,
+              onSynchronizeClipAudio = onSynchronizeClipAudio,
+            )
           }
 
           2 -> {
-            item {
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172033))) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                      Icon(Icons.Default.Bookmarks, contentDescription = null, tint = Color(0xFFE5B95C))
-                      Text("شريط تقدم الفصول داخل الفيديو", style = MaterialTheme.typography.titleSmall)
-                    }
-                    Switch(
-                      checked = project.chapterProgressBar.enabled,
-                      onCheckedChange = onToggleChapterBar,
-                    )
-                  }
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                      value = newChapterTitle,
-                      onValueChange = { newChapterTitle = it },
-                      label = { Text("عنوان الفصل عند ${Formatters.formatDuration(playheadMs)}") },
-                      singleLine = true,
-                      modifier = Modifier.weight(1f).testTag("chapter_title_input"),
-                    )
-                    Button(
-                      onClick = {
-                        onAddChapterAtPlayhead(newChapterTitle.ifBlank { "فصل ${project.chapters.size + 1}" })
-                        newChapterTitle = ""
-                      },
-                      modifier = Modifier.testTag("add_chapter_btn"),
-                    ) {
-                      Text("إضافة")
-                    }
-                  }
-                }
-              }
-            }
-
-            items(project.chapters, key = { it.id }) { ch ->
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(10.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Column {
-                    Text(ch.title, fontWeight = FontWeight.Bold)
-                    LtrTechnicalText(
-                      text = Formatters.formatDuration(ch.startMs),
-                      style = MaterialTheme.typography.labelSmall,
-                      color = Color(0xFFE5B95C),
-                    )
-                  }
-                  IconButton(onClick = { onRemoveChapter(ch.id) }) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "حذف الفصل", tint = Color(0xFFFB7185))
-                  }
-                }
-              }
-            }
-
-            if (youtubeChaptersText.isNotBlank()) {
-              item {
-                Card(
-                  colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
-                  border = BorderStroke(1.dp, Color(0xFFE5B95C).copy(alpha = 0.4f)),
-                ) {
-                  Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                      verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                      Text("صيغة فصول يوتيوب الجاهزة (00:00 العنوان)", fontWeight = FontWeight.Bold, color = Color(0xFFE5B95C))
-                      OutlinedButton(
-                        onClick = { clipboard.setText(AnnotatedString(youtubeChaptersText)) },
-                        modifier = Modifier.testTag("copy_youtube_chapters_btn"),
-                      ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("نسخ")
-                      }
-                    }
-                    LtrTechnicalText(
-                      text = youtubeChaptersText,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = Color(0xFFCBD5E1),
-                      useMonospace = true,
-                    )
-                  }
-                }
-              }
-            }
+            youtubeChaptersTabItems(
+              project = project,
+              playheadMs = playheadMs,
+              newChapterTitle = newChapterTitle,
+              onNewChapterTitleChange = { newChapterTitle = it },
+              youtubeChaptersText = youtubeChaptersText,
+              clipboard = clipboard,
+              onAddChapterAtPlayhead = onAddChapterAtPlayhead,
+              onRemoveChapter = onRemoveChapter,
+              onToggleChapterBar = onToggleChapterBar,
+            )
           }
         }
       }

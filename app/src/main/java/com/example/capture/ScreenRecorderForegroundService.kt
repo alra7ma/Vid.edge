@@ -1,29 +1,19 @@
 package com.example.capture
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
-import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -31,19 +21,10 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
-import android.view.Gravity
-import android.view.MotionEvent
 import android.view.Surface
-import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.example.MainActivity
-import com.example.R
 import com.example.editor.automation.AutomationOutputStorage
 import java.io.File
-import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -155,10 +136,7 @@ class ScreenRecorderForegroundService : Service() {
   private var timerJob: Job? = null
   private var recordJob: Job? = null
 
-  private var windowManager: WindowManager? = null
-  private var floatingView: LinearLayout? = null
-  private var floatingTimerLabel: TextView? = null
-  private var floatingPauseBtn: TextView? = null
+  private val overlayAndNotif by lazy { ScreenRecorderOverlayAndNotif(this) }
 
   private val projectionCallback =
     object : MediaProjection.Callback() {
@@ -187,8 +165,8 @@ class ScreenRecorderForegroundService : Service() {
             paused = false
           }
           _state.value = _state.value.copy(isPaused = paused)
-          updateFloatingUi()
-          updateNotification()
+          overlayAndNotif.updateFloatingUi(_state.value.elapsedMs, paused)
+          overlayAndNotif.updateNotification(paused)
         }
       }
       ACTION_STOP -> stopAndFinalize()
@@ -197,7 +175,7 @@ class ScreenRecorderForegroundService : Service() {
   }
 
   private fun startCaptureSession(intent: Intent) {
-    ensureChannel()
+    overlayAndNotif.ensureChannel()
     val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
     @Suppress("DEPRECATION")
     val dataIntent =
@@ -231,9 +209,9 @@ class ScreenRecorderForegroundService : Service() {
       } else 0
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      startForeground(NOTIF_ID, buildNotification(), fgType)
+      startForeground(NOTIF_ID, overlayAndNotif.buildNotification(paused), fgType)
     } else {
-      startForeground(NOTIF_ID, buildNotification())
+      startForeground(NOTIF_ID, overlayAndNotif.buildNotification(paused))
     }
 
     val width = ((intent.getIntExtra(EXTRA_WIDTH, 720) / 16) * 16).coerceIn(480, 1920)
@@ -287,7 +265,13 @@ class ScreenRecorderForegroundService : Service() {
 
       expectAudioTrack = canMic || canInternal
       if (expectAudioTrack) {
-        setupAudioCaptureAndEncoder(proj, canMic, canInternal)
+        val setup = ScreenRecorderMediaSetup.setupAudioCaptureAndEncoder(proj, canMic, canInternal)
+        micRecord = setup.micRecord
+        internalRecord = setup.internalRecord
+        audioEncoder = setup.audioEncoder
+        if (setup.audioEncoder == null) {
+          expectAudioTrack = false
+        }
       }
 
       mediaMuxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -302,7 +286,7 @@ class ScreenRecorderForegroundService : Service() {
       _state.value = ScreenRecorderState(isRecording = true, isPaused = false, elapsedMs = 0L, errorMessage = null)
 
       if (showFloat && Settings.canDrawOverlays(this)) {
-        mainHandler.post { attachFloatingWidget() }
+        mainHandler.post { overlayAndNotif.attachFloatingWidget() }
       }
 
       timerJob =
@@ -311,7 +295,7 @@ class ScreenRecorderForegroundService : Service() {
             if (!paused) {
               val activeMs = ((System.nanoTime() - recordingStartNs) / 1_000_000L - pauseOffsetUs / 1000L).coerceAtLeast(0L)
               _state.value = _state.value.copy(elapsedMs = activeMs)
-              mainHandler.post { updateFloatingUi() }
+              mainHandler.post { overlayAndNotif.updateFloatingUi(_state.value.elapsedMs, paused) }
             }
             delay(400L)
           }
@@ -331,224 +315,31 @@ class ScreenRecorderForegroundService : Service() {
     }
   }
 
-  @SuppressLint("MissingPermission")
-  private fun setupAudioCaptureAndEncoder(proj: MediaProjection, canMic: Boolean, canInternal: Boolean) {
-    val sr = 44100
-    val chMask = AudioFormat.CHANNEL_IN_STEREO
-    val minBuf = AudioRecord.getMinBufferSize(sr, chMask, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096) * 2
-
-    if (canMic) {
-      micRecord =
-        runCatching {
-          AudioRecord(MediaRecorder.AudioSource.MIC, sr, chMask, AudioFormat.ENCODING_PCM_16BIT, minBuf)
-            .takeIf { it.state == AudioRecord.STATE_INITIALIZED }
-        }.getOrNull()
-    }
-    if (canInternal && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      internalRecord =
-        runCatching {
-          val playbackCfg =
-            AudioPlaybackCaptureConfiguration.Builder(proj)
-              .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-              .addMatchingUsage(AudioAttributes.USAGE_GAME)
-              .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-              .build()
-          AudioRecord.Builder()
-            .setAudioFormat(
-              AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(sr)
-                .setChannelMask(chMask)
-                .build()
-            )
-            .setBufferSizeInBytes(minBuf)
-            .setAudioPlaybackCaptureConfig(playbackCfg)
-            .build()
-            .takeIf { it.state == AudioRecord.STATE_INITIALIZED }
-        }.getOrNull()
-    }
-
-    if (micRecord == null && internalRecord == null) {
-      expectAudioTrack = false
-      return
-    }
-
-    val aFmt =
-      MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sr, 2).apply {
-        setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-        setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
-        setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
-      }
-    val aEnc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-    aEnc.configure(aFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-    aEnc.start()
-    audioEncoder = aEnc
-    micRecord?.startRecording()
-    internalRecord?.startRecording()
+  private val encodingLoops by lazy {
+    ScreenRecorderEncodingLoops(
+      muxLock = muxLock,
+      isRunning = { running },
+      isPaused = { paused },
+      pauseOffsetUs = { pauseOffsetUs },
+      expectAudioTrack = { expectAudioTrack },
+      getMuxer = { mediaMuxer },
+      isMuxerStarted = { muxerStarted },
+      setMuxerStarted = { muxerStarted = it },
+      getVideoTrackIndex = { videoTrackIndex },
+      setVideoTrackIndex = { videoTrackIndex = it },
+      getAudioTrackIndex = { audioTrackIndex },
+      setAudioTrackIndex = { audioTrackIndex = it },
+    )
   }
 
   private fun drainVideoEncoderLoop() {
     val enc = videoEncoder ?: return
-    val info = MediaCodec.BufferInfo()
-    var lastPtsUs = -1L
-
-    while (running) {
-      val outIdx = runCatching { enc.dequeueOutputBuffer(info, 12_000L) }.getOrDefault(-1)
-      when {
-        outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-          synchronized(muxLock) {
-            if (videoTrackIndex < 0) {
-              videoTrackIndex = mediaMuxer?.addTrack(enc.outputFormat) ?: -1
-              tryStartMuxerLocked()
-            }
-          }
-        }
-        outIdx >= 0 -> {
-          val buf = enc.getOutputBuffer(outIdx)
-          if (buf != null && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0 && !paused) {
-            if (waitForMuxerReady()) {
-              val adjustedPts = (info.presentationTimeUs - pauseOffsetUs).coerceAtLeast(lastPtsUs + 1L)
-              lastPtsUs = adjustedPts
-              info.presentationTimeUs = adjustedPts
-              buf.position(info.offset)
-              buf.limit(info.offset + info.size)
-              synchronized(muxLock) {
-                if (muxerStarted && videoTrackIndex >= 0) {
-                  runCatching { mediaMuxer?.writeSampleData(videoTrackIndex, buf, info) }
-                }
-              }
-            }
-          }
-          runCatching { enc.releaseOutputBuffer(outIdx, false) }
-        }
-      }
-    }
-
-    runCatching { enc.signalEndOfInputStream() }
-    var eosWait = 0
-    while (eosWait < 25) {
-      val outIdx = runCatching { enc.dequeueOutputBuffer(info, 8_000L) }.getOrDefault(-1)
-      if (outIdx >= 0) {
-        val buf = enc.getOutputBuffer(outIdx)
-        if (buf != null && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
-          val adjustedPts = (info.presentationTimeUs - pauseOffsetUs).coerceAtLeast(lastPtsUs + 1L)
-          lastPtsUs = adjustedPts
-          info.presentationTimeUs = adjustedPts
-          synchronized(muxLock) {
-            if (muxerStarted && videoTrackIndex >= 0) {
-              runCatching { mediaMuxer?.writeSampleData(videoTrackIndex, buf, info) }
-            }
-          }
-        }
-        runCatching { enc.releaseOutputBuffer(outIdx, false) }
-        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
-      } else {
-        eosWait++
-      }
-    }
+    encodingLoops.drainVideoEncoderLoop(enc)
   }
 
   private fun captureAndEncodeAudioLoop() {
     val aEnc = audioEncoder ?: return
-    val chunkShorts = 2048 // 1024 stereo frames
-    val micBuf = ShortArray(chunkShorts)
-    val sysBuf = ShortArray(chunkShorts)
-    val mixBytes = ByteArray(chunkShorts * 2)
-    val info = MediaCodec.BufferInfo()
-    var totalSamplesWritten = 0L
-    val sr = 44100L
-
-    while (running) {
-      val rawMicRead = micRecord?.read(micBuf, 0, chunkShorts) ?: 0
-      val rawSysRead = internalRecord?.read(sysBuf, 0, chunkShorts) ?: 0
-      val micRead = rawMicRead.coerceAtLeast(0)
-      val sysRead = rawSysRead.coerceAtLeast(0)
-      val n = if (micRead > 0 && sysRead > 0) minOf(micRead, sysRead) else maxOf(micRead, sysRead)
-      if (n <= 0) {
-        Thread.sleep(10)
-        continue
-      }
-      if (paused) continue
-
-      for (i in 0 until n) {
-        val m = if (i < micRead) micBuf[i].toInt() else 0
-        val s = if (i < sysRead) sysBuf[i].toInt() else 0
-        val mixed = (m + s).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-        mixBytes[i * 2] = (mixed and 0xFF).toByte()
-        mixBytes[i * 2 + 1] = ((mixed ushr 8) and 0xFF).toByte()
-      }
-
-      val inIdx = runCatching { aEnc.dequeueInputBuffer(10_000L) }.getOrDefault(-1)
-      if (inIdx >= 0) {
-        val inBuf = aEnc.getInputBuffer(inIdx)
-        val byteLen = n * 2
-        if (inBuf != null && inBuf.remaining() >= byteLen) {
-          inBuf.clear()
-          inBuf.put(mixBytes, 0, byteLen)
-          val ptsUs = (totalSamplesWritten * 1_000_000L) / (sr * 2L)
-          totalSamplesWritten += n
-          aEnc.queueInputBuffer(inIdx, 0, byteLen, ptsUs, 0)
-        }
-      }
-      drainAudioEncoder(aEnc, info)
-    }
-
-    val eosIdx = runCatching { aEnc.dequeueInputBuffer(10_000L) }.getOrDefault(-1)
-    if (eosIdx >= 0) {
-      aEnc.queueInputBuffer(eosIdx, 0, 0, (totalSamplesWritten * 1_000_000L) / (sr * 2L), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-    }
-    drainAudioEncoder(aEnc, info)
-  }
-
-  private fun drainAudioEncoder(aEnc: MediaCodec, info: MediaCodec.BufferInfo) {
-    while (true) {
-      val outIdx = runCatching { aEnc.dequeueOutputBuffer(info, 0L) }.getOrDefault(-1)
-      when {
-        outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-          synchronized(muxLock) {
-            if (audioTrackIndex < 0) {
-              audioTrackIndex = mediaMuxer?.addTrack(aEnc.outputFormat) ?: -1
-              tryStartMuxerLocked()
-            }
-          }
-        }
-        outIdx >= 0 -> {
-          val buf = aEnc.getOutputBuffer(outIdx)
-          if (buf != null && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
-            if (waitForMuxerReady()) {
-              buf.position(info.offset)
-              buf.limit(info.offset + info.size)
-              synchronized(muxLock) {
-                if (muxerStarted && audioTrackIndex >= 0) {
-                  runCatching { mediaMuxer?.writeSampleData(audioTrackIndex, buf, info) }
-                }
-              }
-            }
-          }
-          runCatching { aEnc.releaseOutputBuffer(outIdx, false) }
-        }
-        else -> break
-      }
-    }
-  }
-
-  private fun tryStartMuxerLocked() {
-    if (muxerStarted) return
-    val videoReady = videoTrackIndex >= 0
-    val audioReady = !expectAudioTrack || audioTrackIndex >= 0
-    if (videoReady && audioReady) {
-      mediaMuxer?.start()
-      muxerStarted = true
-    }
-  }
-
-  private fun waitForMuxerReady(): Boolean {
-    if (muxerStarted) return true
-    val deadline = System.currentTimeMillis() + 800L
-    while (!muxerStarted && running && System.currentTimeMillis() < deadline) {
-      Thread.sleep(10)
-    }
-    return muxerStarted
+    encodingLoops.captureAndEncodeAudioLoop(aEnc, micRecord, internalRecord)
   }
 
   private fun stopAndFinalize() {
@@ -583,7 +374,7 @@ class ScreenRecorderForegroundService : Service() {
           lastOutputName = persisted?.displayName ?: "",
           lastOutputBytes = persisted?.sizeBytes ?: 0L,
         )
-      mainHandler.post { detachFloatingWidget() }
+      mainHandler.post { overlayAndNotif.detachFloatingWidget() }
       stopForeground(STOP_FOREGROUND_REMOVE)
       stopSelf()
     }
@@ -608,163 +399,11 @@ class ScreenRecorderForegroundService : Service() {
     }
   }
 
-  @SuppressLint("ClickableViewAccessibility")
-  private fun attachFloatingWidget() {
-    if (floatingView != null || !Settings.canDrawOverlays(this)) return
-    val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    windowManager = wm
-
-    val container =
-      LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(24, 14, 24, 14)
-        setBackgroundColor(0xE60F172A.toInt())
-        gravity = android.view.Gravity.CENTER_VERTICAL
-      }
-
-    val timerTv =
-      TextView(this).apply {
-        text = "00:00"
-        setTextColor(0xFFE5B95C.toInt())
-        textSize = 14f
-        setPadding(8, 0, 16, 0)
-      }
-    floatingTimerLabel = timerTv
-
-    val pauseTv =
-      TextView(this).apply {
-        text = "إيقاف مؤقت"
-        setTextColor(0xFFFFFFFF.toInt())
-        textSize = 13f
-        setPadding(14, 8, 14, 8)
-        setBackgroundColor(0xFF1E293B.toInt())
-        setOnClickListener { togglePauseResume(this@ScreenRecorderForegroundService) }
-      }
-    floatingPauseBtn = pauseTv
-
-    val stopTv =
-      TextView(this).apply {
-        text = "إنهاء"
-        setTextColor(0xFFFFFFFF.toInt())
-        textSize = 13f
-        setPadding(16, 8, 16, 8)
-        setBackgroundColor(0xFFDC2626.toInt())
-        setOnClickListener { stopRecording(this@ScreenRecorderForegroundService) }
-      }
-
-    container.addView(timerTv)
-    container.addView(pauseTv)
-    container.addView(stopTv)
-
-    val layoutType =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-      else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
-
-    val params =
-      WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        layoutType,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-        PixelFormat.TRANSLUCENT,
-      ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        x = 32
-        y = 180
-      }
-
-    var initX = 0; var initY = 0
-    var touchX = 0f; var touchY = 0f
-    container.setOnTouchListener { _, ev ->
-      when (ev.action) {
-        MotionEvent.ACTION_DOWN -> {
-          initX = params.x; initY = params.y
-          touchX = ev.rawX; touchY = ev.rawY
-          false
-        }
-        MotionEvent.ACTION_MOVE -> {
-          params.x = initX + (ev.rawX - touchX).toInt()
-          params.y = initY + (ev.rawY - touchY).toInt()
-          runCatching { wm.updateViewLayout(container, params) }
-          true
-        }
-        else -> false
-      }
-    }
-
-    runCatching {
-      wm.addView(container, params)
-      floatingView = container
-    }
-  }
-
-  private fun updateFloatingUi() {
-    val ms = _state.value.elapsedMs
-    floatingTimerLabel?.text = AutomationOutputStorage.formatClock(ms)
-    floatingPauseBtn?.text = if (paused) "استئناف" else "مؤقت"
-  }
-
-  private fun detachFloatingWidget() {
-    val v = floatingView ?: return
-    runCatching { windowManager?.removeView(v) }
-    floatingView = null
-    floatingTimerLabel = null
-    floatingPauseBtn = null
-  }
-
-  private fun ensureChannel() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      mgr.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "مسجل الشاشة — فيديوهاتك", NotificationManager.IMPORTANCE_LOW)
-      )
-    }
-  }
-
-  private fun buildNotification(): Notification {
-    val openApp =
-      PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-    val pauseIntent =
-      PendingIntent.getService(
-        this,
-        1,
-        Intent(this, ScreenRecorderForegroundService::class.java).apply { action = ACTION_PAUSE_RESUME },
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-    val stopIntent =
-      PendingIntent.getService(
-        this,
-        2,
-        Intent(this, ScreenRecorderForegroundService::class.java).apply { action = ACTION_STOP },
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-
-    return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.mipmap.ic_launcher)
-      .setContentTitle("فيديوهاتك — تسجيل الشاشة")
-      .setContentText(if (paused) "متوقف مؤقتاً" else "جاري تسجيل الشاشة...")
-      .setContentIntent(openApp)
-      .setOngoing(true)
-      .addAction(0, if (paused) "استئناف" else "إيقاف مؤقت", pauseIntent)
-      .addAction(0, "إنهاء وحفظ", stopIntent)
-      .build()
-  }
-
-  private fun updateNotification() {
-    val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    mgr.notify(NOTIF_ID, buildNotification())
-  }
-
   override fun onDestroy() {
     running = false
     timerJob?.cancel()
     cleanupHardware()
-    mainHandler.post { detachFloatingWidget() }
+    mainHandler.post { overlayAndNotif.detachFloatingWidget() }
     scope.cancel()
     super.onDestroy()
   }

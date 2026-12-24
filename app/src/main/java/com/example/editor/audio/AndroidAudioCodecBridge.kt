@@ -1,44 +1,18 @@
 package com.example.editor.audio
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.AudioFormat
-import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
-import android.media.MediaRecorder
 import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
-import com.example.editor.FfmpegRuntimeResolver
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.nio.ByteOrder
-import java.util.Locale
-import java.util.UUID
-import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 data class AudioExportFileResult(
@@ -247,7 +221,7 @@ object AndroidAudioCodecBridge {
         onProgress(15)
         val wavBytes = AudioCreativeGenerators.writeWavBytes(resampled)
         tempWav.writeBytes(wavBytes)
-        val coverBytes = loadCoverArtJpegBytes(context, metadata.coverArtUri)
+        val coverBytes = AndroidAudioExportSupport.loadCoverArtJpegBytes(context, metadata.coverArtUri)
         onProgress(35)
 
         var encodedOk = false
@@ -267,7 +241,7 @@ object AndroidAudioCodecBridge {
             if (encodedOk && (!metadata.title.isBlank() || coverBytes != null)) {
               // Optionally enrich tags via ffmpeg if binary exists
               val tagged = File(cacheDir, "${safeBase}_tagged.m4a")
-              if (tryFfmpegTagRemux(context, outTemp, tagged, metadata, coverBytes)) {
+              if (AndroidAudioExportSupport.tryFfmpegTagRemux(context, outTemp, tagged, metadata, coverBytes)) {
                 tagged.copyTo(outTemp, overwrite = true)
                 tagged.delete()
               }
@@ -276,7 +250,7 @@ object AndroidAudioCodecBridge {
 
           AudioExportFormat.MP3 -> {
             encodedOk =
-              tryFfmpegTranscode(
+              AndroidAudioExportSupport.tryFfmpegTranscode(
                 context = context,
                 inputWav = tempWav,
                 outFile = outTemp,
@@ -286,7 +260,7 @@ object AndroidAudioCodecBridge {
               )
             if (encodedOk) {
               // Ensure deterministic ID3v2.3 + cover art header
-              prependId3IfMissing(outTemp, metadata, coverBytes)
+              AndroidAudioExportSupport.prependId3IfMissing(outTemp, metadata, coverBytes)
             } else {
               // Native fallback to AAC M4A if libmp3lame binary is unavailable on host ABI
               val fallbackM4a = File(cacheDir, "${safeBase}_${System.currentTimeMillis()}.m4a")
@@ -301,7 +275,7 @@ object AndroidAudioCodecBridge {
 
           AudioExportFormat.OGG -> {
             encodedOk =
-              tryFfmpegTranscode(
+              AndroidAudioExportSupport.tryFfmpegTranscode(
                 context = context,
                 inputWav = tempWav,
                 outFile = outTemp,
@@ -312,7 +286,7 @@ object AndroidAudioCodecBridge {
             if (!encodedOk) {
               // Try libopus in ogg container
               encodedOk =
-                tryFfmpegTranscode(
+                AndroidAudioExportSupport.tryFfmpegTranscode(
                   context = context,
                   inputWav = tempWav,
                   outFile = outTemp,
@@ -334,7 +308,7 @@ object AndroidAudioCodecBridge {
 
           AudioExportFormat.FLAC -> {
             encodedOk =
-              tryFfmpegTranscode(
+              AndroidAudioExportSupport.tryFfmpegTranscode(
                 context = context,
                 inputWav = tempWav,
                 outFile = outTemp,
@@ -459,103 +433,6 @@ object AndroidAudioCodecBridge {
     }
   }
 
-  private fun tryFfmpegTranscode(
-    context: Context,
-    inputWav: File,
-    outFile: File,
-    codecArgs: List<String>,
-    metadata: AudioId3Metadata,
-    coverArtBytes: ByteArray?,
-  ): Boolean {
-    if (FfmpegRuntimeResolver.findExecutable(context) == null) return false
-    val coverTmp =
-      if (coverArtBytes != null && coverArtBytes.isNotEmpty()) {
-        File(context.cacheDir, "cover_${System.currentTimeMillis()}.jpg").apply { writeBytes(coverArtBytes) }
-      } else {
-        null
-      }
-
-    return try {
-      val args = mutableListOf("-y", "-i", inputWav.absolutePath)
-      if (coverTmp != null) {
-        args += listOf("-i", coverTmp.absolutePath, "-map", "0:a", "-map", "1:v", "-disposition:v", "attached_pic")
-      }
-      args += codecArgs
-      if (metadata.title.isNotBlank()) args += listOf("-metadata", "title=${metadata.title}")
-      if (metadata.artist.isNotBlank()) args += listOf("-metadata", "artist=${metadata.artist}")
-      if (metadata.album.isNotBlank()) args += listOf("-metadata", "album=${metadata.album}")
-      if (metadata.year.isNotBlank()) args += listOf("-metadata", "date=${metadata.year}")
-      if (metadata.genre.isNotBlank()) args += listOf("-metadata", "genre=${metadata.genre}")
-      if (metadata.comment.isNotBlank()) args += listOf("-metadata", "comment=${metadata.comment}")
-      args += outFile.absolutePath
-
-      FfmpegRuntimeResolver.runCommand(context, args, outFile, initializeIfNeeded = false)
-    } finally {
-      coverTmp?.delete()
-    }
-  }
-
-  private fun tryFfmpegTagRemux(
-    context: Context,
-    srcFile: File,
-    dstFile: File,
-    metadata: AudioId3Metadata,
-    coverArtBytes: ByteArray?,
-  ): Boolean {
-    if (FfmpegRuntimeResolver.findExecutable(context) == null) return false
-    val coverTmp =
-      if (coverArtBytes != null && coverArtBytes.isNotEmpty()) {
-        File(context.cacheDir, "cover_m4a_${System.currentTimeMillis()}.jpg").apply { writeBytes(coverArtBytes) }
-      } else {
-        null
-      }
-    return try {
-      val args = mutableListOf("-y", "-i", srcFile.absolutePath)
-      if (coverTmp != null) {
-        args += listOf("-i", coverTmp.absolutePath, "-map", "0", "-map", "1", "-c", "copy", "-disposition:v:0", "attached_pic")
-      } else {
-        args += listOf("-c", "copy")
-      }
-      if (metadata.title.isNotBlank()) args += listOf("-metadata", "title=${metadata.title}")
-      if (metadata.artist.isNotBlank()) args += listOf("-metadata", "artist=${metadata.artist}")
-      if (metadata.album.isNotBlank()) args += listOf("-metadata", "album=${metadata.album}")
-      if (metadata.year.isNotBlank()) args += listOf("-metadata", "date=${metadata.year}")
-      args += dstFile.absolutePath
-
-      FfmpegRuntimeResolver.runCommand(context, args, dstFile, initializeIfNeeded = false)
-    } finally {
-      coverTmp?.delete()
-    }
-  }
-
-  private fun prependId3IfMissing(mp3File: File, metadata: AudioId3Metadata, coverArtBytes: ByteArray?) {
-    if (metadata.title.isBlank() && metadata.artist.isBlank() && coverArtBytes == null) return
-    val existing = mp3File.readBytes()
-    val hasId3 = existing.size > 10 && existing[0] == 'I'.code.toByte() && existing[1] == 'D'.code.toByte() && existing[2] == '3'.code.toByte()
-    if (!hasId3) {
-      val tag = AudioCreativeGenerators.buildId3v23Tag(metadata, coverArtBytes)
-      FileOutputStream(mp3File).use { fos ->
-        fos.write(tag)
-        fos.write(existing)
-      }
-    }
-  }
-
-  private fun loadCoverArtJpegBytes(context: Context, coverUriString: String?): ByteArray? {
-    if (coverUriString.isNullOrBlank()) return null
-    return runCatching {
-      context.contentResolver.openInputStream(coverUriString.toUri())?.use { input ->
-        val bmp = BitmapFactory.decodeStream(input) ?: return@runCatching null
-        val scaled = Bitmap.createScaledBitmap(bmp, 512, 512, true)
-        if (scaled != bmp) bmp.recycle()
-        val out = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
-        scaled.recycle()
-        out.toByteArray()
-      }
-    }.getOrNull()
-  }
-
   suspend fun persistAudioOutput(
     context: Context,
     sourceTempFile: File,
@@ -563,264 +440,5 @@ object AndroidAudioCodecBridge {
     format: AudioExportFormat,
     saveFolderUriString: String?,
   ): AudioExportFileResult =
-    withContext(Dispatchers.IO) {
-      val permanentDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "audio_studio").apply { mkdirs() }
-      val cachedCopy = File(permanentDir, fileName)
-      if (sourceTempFile.absolutePath != cachedCopy.absolutePath) {
-        sourceTempFile.copyTo(cachedCopy, overwrite = true)
-      }
-
-      if (!saveFolderUriString.isNullOrBlank()) {
-        val treeDoc = runCatching { DocumentFile.fromTreeUri(context, saveFolderUriString.toUri()) }.getOrNull()
-        val targetDoc = treeDoc?.createFile(format.mimeType, fileName)
-        if (targetDoc != null) {
-          val ok =
-            runCatching {
-              context.contentResolver.openOutputStream(targetDoc.uri)?.use { out ->
-                cachedCopy.inputStream().use { input -> input.copyTo(out) }
-              }
-              true
-            }.getOrDefault(false)
-          if (ok) {
-            return@withContext AudioExportFileResult(
-              outputUriString = targetDoc.uri.toString(),
-              displayName = targetDoc.name ?: fileName,
-              format = format,
-              sizeBytes = cachedCopy.length(),
-              localCachePath = cachedCopy.absolutePath,
-            )
-          }
-        }
-      }
-
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val values =
-          android.content.ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Audio.Media.MIME_TYPE, format.mimeType)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/فيديوهاتك edge/الاستوديو_الصوتي")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-          }
-        val uri =
-          runCatching {
-            context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-          }.getOrNull()
-        if (uri != null) {
-          val ok =
-            runCatching {
-              context.contentResolver.openOutputStream(uri)?.use { out ->
-                cachedCopy.inputStream().use { input -> input.copyTo(out) }
-              }
-              values.clear()
-              values.put(MediaStore.Audio.Media.IS_PENDING, 0)
-              context.contentResolver.update(uri, values, null, null)
-              true
-            }.getOrDefault(false)
-          if (ok) {
-            return@withContext AudioExportFileResult(
-              outputUriString = uri.toString(),
-              displayName = fileName,
-              format = format,
-              sizeBytes = cachedCopy.length(),
-              localCachePath = cachedCopy.absolutePath,
-            )
-          }
-        }
-      }
-
-      AudioExportFileResult(
-        outputUriString = Uri.fromFile(cachedCopy).toString(),
-        displayName = cachedCopy.name,
-        format = format,
-        sizeBytes = cachedCopy.length(),
-        localCachePath = cachedCopy.absolutePath,
-      )
-    }
-}
-
-/**
- * Live Studio Voice & Voiceover Recorder backed by Android [AudioRecord] with real-time dBFS & 32-Band FFT meter.
- * Caller must ensure Manifest.permission.RECORD_AUDIO is granted prior to calling [recordUntilStopped].
- */
-class LiveStudioAudioRecorder {
-
-  private val _liveMeterDb = MutableStateFlow(-60f)
-  val liveMeterDb: StateFlow<Float> = _liveMeterDb.asStateFlow()
-
-  private val _liveSpectrum = MutableStateFlow(List(32) { 0f })
-  val liveSpectrum: StateFlow<List<Float>> = _liveSpectrum.asStateFlow()
-
-  private val _elapsedMs = MutableStateFlow(0L)
-  val elapsedMs: StateFlow<Long> = _elapsedMs.asStateFlow()
-
-  @Volatile private var recordingActive = false
-
-  @SuppressLint("MissingPermission")
-  suspend fun recordUntilStopped(
-    sampleRate: Int = 44100,
-    liveCleanHum: Boolean = true,
-    maxSeconds: Int = 180,
-  ): StereoPcmBuffer? =
-    withContext(Dispatchers.IO) {
-      val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-      if (minBuf <= 0) return@withContext null
-
-      val audioRecord =
-        runCatching {
-          AudioRecord.Builder()
-            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-            .setAudioFormat(
-              AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(sampleRate)
-                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                .build()
-            )
-            .setBufferSizeInBytes(max(minBuf * 2, 4096))
-            .build()
-        }.getOrNull() ?: return@withContext null
-
-      if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
-        audioRecord.release()
-        return@withContext null
-      }
-
-      val samples = ArrayList<Float>(sampleRate * 10)
-      val readBuf = ShortArray(1024)
-      val floatSlice = FloatArray(1024)
-      val maxSamples = sampleRate * maxSeconds
-
-      recordingActive = true
-      _elapsedMs.value = 0L
-      val startWall = System.currentTimeMillis()
-
-      try {
-        audioRecord.startRecording()
-        while (recordingActive && isActive && samples.size < maxSamples) {
-          val nRead = audioRecord.read(readBuf, 0, readBuf.size)
-          if (nRead > 0) {
-            var sumSq = 0.0
-            for (i in 0 until nRead) {
-              val f = readBuf[i] / 32768f
-              samples.add(f)
-              floatSlice[i] = f
-              sumSq += f * f
-            }
-            val rms = sqrt(sumSq / nRead).toFloat()
-            val db = (20f * kotlin.math.log10(rms + 1e-5f)).coerceIn(-60f, 0f)
-            _liveMeterDb.value = db
-            _elapsedMs.value = System.currentTimeMillis() - startWall
-            if (nRead >= 512) {
-              _liveSpectrum.value = AudioDspEngine.compute32BandSpectrum(floatSlice.copyOf(nRead), sampleRate, 512)
-            }
-          }
-        }
-      } finally {
-        recordingActive = false
-        runCatching { audioRecord.stop() }
-        runCatching { audioRecord.release() }
-        _liveMeterDb.value = -60f
-        _liveSpectrum.value = List(32) { 0f }
-      }
-
-      if (samples.isEmpty()) return@withContext null
-      val mono = samples.toFloatArray()
-      var captured = StereoPcmBuffer(mono, mono.copyOf(), sampleRate)
-      if (liveCleanHum) {
-        captured = AudioDspEngine.applyHumNotchFilter(captured, HumNotchMode.BOTH_50_60)
-        captured = AudioDspEngine.applySpectralNoiseSubtraction(captured, 0.35f)
-      }
-      captured
-    }
-
-  fun stopRecording() {
-    recordingActive = false
-  }
-}
-
-/**
- * Android TextToSpeech (TTS) Audio Synthesis Bridge for Arabic & English voiceover generation.
- */
-class AndroidTtsSynthesisBridge(private val context: Context) {
-
-  private var tts: TextToSpeech? = null
-  private var ready = false
-
-  suspend fun synthesizeTextToWav(
-    text: String,
-    languageTag: String = "ar",
-    speechRate: Float = 1.0f,
-    pitch: Float = 1.0f,
-    outFile: File,
-  ): Boolean =
-    withContext(Dispatchers.Main) {
-      if (text.isBlank()) return@withContext false
-      val initDone = CompletableDeferred<Boolean>()
-      if (tts == null || !ready) {
-        tts =
-          TextToSpeech(context.applicationContext) { status ->
-            ready = (status == TextToSpeech.SUCCESS)
-            initDone.complete(ready)
-          }
-        if (!initDone.await()) return@withContext false
-      }
-
-      val engine = tts ?: return@withContext false
-      val locale =
-        if (languageTag.startsWith("ar")) Locale.forLanguageTag("ar-SA") else Locale.US
-      engine.language = locale
-      engine.setSpeechRate(speechRate.coerceIn(0.5f, 2.0f))
-      engine.setPitch(pitch.coerceIn(0.5f, 2.0f))
-
-      val uttId = "videhatak_tts_${UUID.randomUUID()}"
-      val synthDone = CompletableDeferred<Boolean>()
-      engine.setOnUtteranceProgressListener(
-        object : UtteranceProgressListener() {
-          override fun onStart(utteranceId: String?) {}
-          override fun onDone(utteranceId: String?) {
-            if (utteranceId == uttId) synthDone.complete(true)
-          }
-          @Deprecated("Deprecated in Java")
-          override fun onError(utteranceId: String?) {
-            if (utteranceId == uttId) synthDone.complete(false)
-          }
-          override fun onError(utteranceId: String?, errorCode: Int) {
-            if (utteranceId == uttId) synthDone.complete(false)
-          }
-        }
-      )
-
-      val params = Bundle()
-      val res = engine.synthesizeToFile(text, params, outFile, uttId)
-      if (res != TextToSpeech.SUCCESS) return@withContext false
-      val ok = synthDone.await()
-      ok && outFile.exists() && outFile.length() > 44L
-    }
-
-  suspend fun speakPreview(text: String, languageTag: String = "ar", speechRate: Float = 1.0f, pitch: Float = 1.0f): Boolean =
-    withContext(Dispatchers.Main) {
-      val initDone = CompletableDeferred<Boolean>()
-      if (tts == null || !ready) {
-        tts =
-          TextToSpeech(context.applicationContext) { status ->
-            ready = (status == TextToSpeech.SUCCESS)
-            initDone.complete(ready)
-          }
-        if (!initDone.await()) return@withContext false
-      }
-      val engine = tts ?: return@withContext false
-      engine.language = if (languageTag.startsWith("ar")) Locale.forLanguageTag("ar-SA") else Locale.US
-      engine.setSpeechRate(speechRate.coerceIn(0.5f, 2.0f))
-      engine.setPitch(pitch.coerceIn(0.5f, 2.0f))
-      engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "preview_${System.currentTimeMillis()}") == TextToSpeech.SUCCESS
-    }
-
-  fun release() {
-    runCatching {
-      tts?.stop()
-      tts?.shutdown()
-    }
-    tts = null
-    ready = false
-  }
+    AndroidAudioExportSupport.persistAudioOutput(context, sourceTempFile, fileName, format, saveFolderUriString)
 }

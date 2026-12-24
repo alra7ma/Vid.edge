@@ -17,6 +17,7 @@ import com.example.data.local.db.entity.VideoBookmarkEntity
 import com.example.data.repository.SettingsRepository
 import com.example.domain.model.ThemeMode
 import com.example.editor.automation.AutomationOutputStorage
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -331,6 +332,9 @@ object EncryptedShareAndBackupEngine {
     }
     return null
   }
+
+  fun decodeBackupZipBytes(bytes: ByteArray): VidehatakFullBackupPayload? =
+    decodeBackupZipStream(ByteArrayInputStream(bytes))
 
   suspend fun exportFullBackupToSafUri(
     context: Context,

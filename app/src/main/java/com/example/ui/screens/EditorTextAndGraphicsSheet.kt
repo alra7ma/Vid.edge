@@ -18,11 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -267,238 +263,38 @@ fun EditorTextAndGraphicsSheet(
           }
 
           1 -> {
-            item {
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172033))) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                  Text("اختر نوع القالب المتحرك:", style = MaterialTheme.typography.labelLarge)
-                  LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(MotionTemplateType.entries) { t ->
-                      FilterChip(selected = tplType == t, onClick = { tplType = t }, label = { Text(t.labelAr) })
-                    }
-                  }
-                  OutlinedTextField(
-                    value = tplTitle,
-                    onValueChange = { tplTitle = it },
-                    label = { Text("العنوان الرئيسي") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                  OutlinedTextField(
-                    value = tplSub,
-                    onValueChange = { tplSub = it },
-                    label = { Text("النص الفرعي / الوصف") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("لون الهوية:", style = MaterialTheme.typography.labelSmall)
-                    paletteColors.forEach { argb ->
-                      Box(
-                        modifier =
-                          Modifier.size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color(argb))
-                            .clickable { tplAccent = argb },
-                      )
-                    }
-                  }
-                  Button(
-                    onClick = {
-                      onAddMotionTemplate(
-                        MotionTemplateLayer(
-                          id = UUID.randomUUID().toString(),
-                          type = tplType,
-                          primaryTitle = tplTitle.ifBlank { tplType.labelAr },
-                          secondarySubtitle = tplSub,
-                          accentColorArgb = tplAccent,
-                          startMs = playheadMs,
-                          durationMs = 3800L,
-                        )
-                      )
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("add_motion_template_btn"),
-                  ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("إدراج القالب في المشهد")
-                  }
-                }
-              }
-            }
-
-            items(project.motionTemplates, key = { it.id }) { tpl ->
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(10.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text("${tpl.type.labelAr}: ${tpl.primaryTitle}", fontWeight = FontWeight.Bold)
-                    Text("يبدأ عند ${Formatters.formatDuration(tpl.startMs)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFE5B95C))
-                  }
-                  IconButton(onClick = { onRemoveMotionTemplate(tpl.id) }) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "حذف القالب", tint = Color(0xFFFB7185))
-                  }
-                }
-              }
-            }
+            motionTemplatesTabItems(
+              project = project,
+              playheadMs = playheadMs,
+              tplType = tplType,
+              onTplTypeChange = { tplType = it },
+              tplTitle = tplTitle,
+              onTplTitleChange = { tplTitle = it },
+              tplSub = tplSub,
+              onTplSubChange = { tplSub = it },
+              tplAccent = tplAccent,
+              onTplAccentChange = { tplAccent = it },
+              paletteColors = paletteColors,
+              onAddMotionTemplate = onAddMotionTemplate,
+              onRemoveMotionTemplate = onRemoveMotionTemplate,
+            )
           }
 
           2 -> {
-            item {
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172033))) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Brush, contentDescription = null, tint = Color(0xFFE5B95C))
-                    Text("الرسم التوضيحي والأسهم المتحركة (Path Reveal)", style = MaterialTheme.typography.titleSmall)
-                  }
-                  LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(PathBrushStyle.entries) { st ->
-                      FilterChip(selected = brushStyle == st, onClick = { brushStyle = st }, label = { Text(st.labelAr) })
-                    }
-                  }
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    paletteColors.forEach { argb ->
-                      Box(
-                        modifier = Modifier.size(26.dp).clip(CircleShape).background(Color(argb)).clickable { brushColor = argb },
-                      )
-                    }
-                  }
-                  Button(
-                    onClick = {
-                      onStartInteractiveDraw(brushStyle, brushColor)
-                      onDismiss()
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("start_interactive_draw_btn"),
-                  ) {
-                    Text("ارسم بإصبعك فوق الفيديو الآن")
-                  }
-                }
-              }
-            }
-
-            items(project.pathDrawings, key = { it.id }) { draw ->
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(10.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Text("${draw.title} (${draw.points.size} نقطة)", modifier = Modifier.weight(1f))
-                  IconButton(onClick = { onRemovePathDrawing(draw.id) }) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "حذف الرسم", tint = Color(0xFFFB7185))
-                  }
-                }
-              }
-            }
-
-            item {
-              val qr = project.qrOverlay
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172033))) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                      Icon(Icons.Default.QrCode2, contentDescription = null, tint = Color(0xFF38BDF8))
-                      Text("رمز QR ديناميكي داخل الفيديو", style = MaterialTheme.typography.titleSmall)
-                    }
-                    Switch(checked = qr.enabled, onCheckedChange = { onUpdateQrOverlay(qr.copy(enabled = it)) })
-                  }
-                  OutlinedTextField(
-                    value = qr.contentUrl,
-                    onValueChange = { onUpdateQrOverlay(qr.copy(contentUrl = it)) },
-                    label = { Text("الرابط أو النص") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                  OutlinedTextField(
-                    value = qr.caption,
-                    onValueChange = { onUpdateQrOverlay(qr.copy(caption = it)) },
-                    label = { Text("وصف مختصر أسفل الرمز") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                  LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(OverlayCorner.entries) { c ->
-                      FilterChip(selected = qr.corner == c, onClick = { onUpdateQrOverlay(qr.copy(corner = c)) }, label = { Text(c.labelAr) })
-                    }
-                  }
-                }
-              }
-            }
-
-            item {
-              val tc = project.timecodeStamp
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172033))) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                      Icon(Icons.Default.Timer, contentDescription = null, tint = Color(0xFF34D399))
-                      Text("طابع الوقت / التاريخ (Timecode)", style = MaterialTheme.typography.titleSmall)
-                    }
-                    Switch(checked = tc.enabled, onCheckedChange = { onUpdateTimecode(tc.copy(enabled = it)) })
-                  }
-                  LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(TimecodeStampStyle.entries) { st ->
-                      FilterChip(selected = tc.style == st, onClick = { onUpdateTimecode(tc.copy(style = st)) }, label = { Text(st.labelAr) })
-                    }
-                  }
-                }
-              }
-            }
-
-            item {
-              val wm = project.watermark
-              Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF172033))) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Text("علامة مائية (ثابتة أو مرتدة ضد السرقة)", style = MaterialTheme.typography.titleSmall)
-                    Switch(
-                      checked = wm.enabled,
-                      onCheckedChange = { onUpdateWatermark(wm.copy(enabled = it)) },
-                      modifier = Modifier.testTag("watermark_enable_switch"),
-                    )
-                  }
-                  OutlinedTextField(
-                    value = wm.text,
-                    onValueChange = { onUpdateWatermark(wm.copy(text = it)) },
-                    label = { Text("نص العلامة المائية") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                  )
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Text("حركة مرتدة مستمرة (Anti-Piracy Bounce)", style = MaterialTheme.typography.bodySmall)
-                    Switch(
-                      checked = wm.isBouncing,
-                      onCheckedChange = { onUpdateWatermark(wm.copy(isBouncing = it)) },
-                      modifier = Modifier.testTag("watermark_bounce_switch"),
-                    )
-                  }
-                  Text("الشفافية: ${(wm.opacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-                  Slider(
-                    value = wm.opacity,
-                    onValueChange = { onUpdateWatermark(wm.copy(opacity = it)) },
-                    valueRange = 0.15f..1.0f,
-                  )
-                }
-              }
-            }
+            drawQrIdentityTabItems(
+              project = project,
+              brushStyle = brushStyle,
+              onBrushStyleChange = { brushStyle = it },
+              brushColor = brushColor,
+              onBrushColorChange = { brushColor = it },
+              paletteColors = paletteColors,
+              onStartInteractiveDraw = onStartInteractiveDraw,
+              onRemovePathDrawing = onRemovePathDrawing,
+              onUpdateQrOverlay = onUpdateQrOverlay,
+              onUpdateTimecode = onUpdateTimecode,
+              onUpdateWatermark = onUpdateWatermark,
+              onDismiss = onDismiss,
+            )
           }
         }
       }

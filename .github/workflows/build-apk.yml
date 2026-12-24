@@ -5,14 +5,29 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  schedule:
+    - cron: '0 3 */5 * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  keep-keystore-cache:
+    name: Refresh Debug Keystore Cache
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Restore debug.keystore cache to refresh TTL
+        uses: actions/cache/restore@v5
+        with:
+          path: .ci-cache/debug.keystore
+          key: videhatak-debug-keystore-v1
+
   test-and-build:
     name: Run Unit Tests & Build Signed APK
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
 
     env:
@@ -34,30 +49,69 @@ jobs:
         with:
           cache-provider: basic
 
-      - name: Cache fallback debug.keystore when base64 is absent
-        if: hashFiles('debug.keystore.base64') == ''
-        uses: actions/cache@v5
+      - name: Restore cached debug.keystore
+        id: restore_keystore
+        uses: actions/cache/restore@v5
         with:
-          path: debug.keystore
-          key: videhatak-consistent-debug-keystore-v1
+          path: .ci-cache/debug.keystore
+          key: videhatak-debug-keystore-v1
 
       - name: Ensure consistent debug.keystore exists
+        id: debug_keystore
+        shell: bash
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Videhatak Studio,O=AIStudio,C=SA"
-            fi
+          set -euo pipefail
+          SAVE_CACHE=false
+          KEYSTORE_SOURCE=""
+          CLEAN_SECRET="$(printf '%s' "${DEBUG_KEYSTORE_BASE64:-}" | tr -d '[:space:]')"
+
+          if [ -n "$CLEAN_SECRET" ]; then
+            printf '%s' "$CLEAN_SECRET" | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="secret"
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="repo-file"
+          elif [ -f .ci-cache/debug.keystore ]; then
+            cp .ci-cache/debug.keystore debug.keystore
+            KEYSTORE_SOURCE="cache-hit"
+          else
+            mkdir -p .ci-cache
+            keytool -genkeypair -noprompt \
+              -keystore .ci-cache/debug.keystore \
+              -storetype PKCS12 \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            cp .ci-cache/debug.keystore debug.keystore
+            SAVE_CACHE=true
+            KEYSTORE_SOURCE="generated-cache-miss"
           fi
+
+          keytool -list \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey >/dev/null
+
+          keytool -list -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey | grep -E 'Alias name:|SHA256:' || true
+
+          echo "save_cache=${SAVE_CACHE}" >> "$GITHUB_OUTPUT"
+          echo "source=${KEYSTORE_SOURCE}" >> "$GITHUB_OUTPUT"
+
+      - name: Save generated debug.keystore to cache
+        if: steps.debug_keystore.outputs.save_cache == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ci-cache/debug.keystore
+          key: videhatak-debug-keystore-v1
 
       - name: Resolve signing configuration
         id: signing
@@ -154,6 +208,7 @@ jobs:
             echo "- **Application ID:** \`com.aistudio.videhatak.kxmpzq\`"
             echo "- **Version:** \`1.0.${{ github.run_number }}\` (\`versionCode=${{ github.run_number }}\`)"
             echo "- **Signing Mode:** \`${{ steps.signing.outputs.mode }}\`"
+            echo "- **Debug Keystore Source:** \`${{ steps.debug_keystore.outputs.source }}\` (cache key: \`videhatak-debug-keystore-v1\`)"
             if [ "${{ steps.signing.outputs.mode }}" != "release" ]; then
               echo "- **Notice:** Release R8 APK requires \`UPLOAD_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, and \`KEY_PASSWORD\` repository secrets; built consistently signed Debug APK instead."
             fi
