@@ -130,8 +130,87 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Restore cached Robolectric SDK 36 artifact
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-sdk36-16-13921718-i7-v1
+
+      - name: Ensure Robolectric SDK 36 artifact is cached and verified
+        id: robolectric_artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROBO_VER="16-robolectric-13921718-i7"
+          ROBO_BASE="android-all-instrumented-${ROBO_VER}"
+          ROBO_REL="org/robolectric/android-all-instrumented/${ROBO_VER}"
+          ROBO_DIR="${HOME}/.m2/repository/${ROBO_REL}"
+          mkdir -p "${ROBO_DIR}"
+
+          verify_sha512() {
+            local file="$1"
+            local hash_file="${file}.sha512"
+            [ -s "${file}" ] && [ -s "${hash_file}" ] || return 1
+            local expected actual
+            expected="$(tr -d '[:space:]' < "${hash_file}" | tr '[:upper:]' '[:lower:]')"
+            actual="$(sha512sum "${file}" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
+            [ -n "${expected}" ] && [ "${expected}" = "${actual}" ]
+          }
+
+          if verify_sha512 "${ROBO_DIR}/${ROBO_BASE}.jar" && verify_sha512 "${ROBO_DIR}/${ROBO_BASE}.pom"; then
+            echo "Robolectric artifact cache hit and verified."
+            echo "save_cache=false" >> "${GITHUB_OUTPUT}"
+            echo "dir=${ROBO_DIR}" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          rm -f "${ROBO_DIR}/${ROBO_BASE}."*
+          MIRRORS=(
+            "https://maven-central.storage-download.googleapis.com/maven2"
+            "https://repo1.maven.org/maven2"
+            "https://repo.maven.apache.org/maven2"
+          )
+
+          FETCHED=false
+          for mirror in "${MIRRORS[@]}"; do
+            echo "Trying mirror: ${mirror}/${ROBO_REL}"
+            if curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
+                -o "${ROBO_DIR}/${ROBO_BASE}.pom.sha512" "${mirror}/${ROBO_REL}/${ROBO_BASE}.pom.sha512" \
+              && curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
+                -o "${ROBO_DIR}/${ROBO_BASE}.pom" "${mirror}/${ROBO_REL}/${ROBO_BASE}.pom" \
+              && curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
+                -o "${ROBO_DIR}/${ROBO_BASE}.jar.sha512" "${mirror}/${ROBO_REL}/${ROBO_BASE}.jar.sha512" \
+              && curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
+                -o "${ROBO_DIR}/${ROBO_BASE}.jar" "${mirror}/${ROBO_REL}/${ROBO_BASE}.jar" \
+              && verify_sha512 "${ROBO_DIR}/${ROBO_BASE}.pom" \
+              && verify_sha512 "${ROBO_DIR}/${ROBO_BASE}.jar"; then
+              echo "Verified Robolectric artifact from ${mirror}"
+              FETCHED=true
+              break
+            fi
+            rm -f "${ROBO_DIR}/${ROBO_BASE}."*
+          done
+
+          if [ "${FETCHED}" != "true" ]; then
+            echo "::error::Failed to download and verify ${ROBO_BASE} from all Maven mirrors."
+            exit 1
+          fi
+
+          echo "save_cache=true" >> "${GITHUB_OUTPUT}"
+          echo "dir=${ROBO_DIR}" >> "${GITHUB_OUTPUT}"
+
+      - name: Save downloaded Robolectric SDK 36 artifact to cache
+        if: steps.robolectric_artifact.outputs.save_cache == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-sdk36-16-13921718-i7-v1
+
       - name: Run Unit & Robolectric Tests
         id: unit_tests
+        env:
+          ROBOLECTRIC_OFFLINE: 'true'
+          ROBOLECTRIC_DEPENDENCY_DIR: ${{ steps.robolectric_artifact.outputs.dir }}
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Print Test Failures Summary (if tests failed)

@@ -99,6 +99,12 @@ android {
       all {
         it.maxHeapSize = "2048m"
         it.jvmArgs("-XX:+UseG1GC")
+        providers.environmentVariable("ROBOLECTRIC_OFFLINE").orNull?.let { v ->
+          it.systemProperty("robolectric.offline", v)
+        }
+        providers.environmentVariable("ROBOLECTRIC_DEPENDENCY_DIR").orNull?.let { v ->
+          it.systemProperty("robolectric.dependency.dir", v)
+        }
       }
     }
   }
