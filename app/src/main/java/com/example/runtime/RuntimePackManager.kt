@@ -2,14 +2,10 @@ package com.example.runtime
 
 import android.content.Context
 import android.os.Build
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,7 +22,6 @@ import okhttp3.Request
 
 object RuntimePackManager {
 
-  private const val MAX_EXTRACT_BYTES = 500L * 1024L * 1024L
   private const val YTDL_PREFS_NAME = "youtubedl-android"
   private const val KEY_PYTHON_LIB_VERSION = "pythonLibVersion"
   private const val KEY_FFMPEG_LIB_VERSION = "ffmpegLibVersion"
@@ -70,7 +65,7 @@ object RuntimePackManager {
 
   fun setManifestUrl(context: Context, rawUrl: String): Boolean {
     val trimmed = rawUrl.trim()
-    if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+    if (trimmed.isNotEmpty() && !trimmed.startsWith("https://", ignoreCase = true)) return false
     context.getSharedPreferences(RuntimePackConfig.PREFS_NAME, Context.MODE_PRIVATE)
       .edit()
       .putString(RuntimePackConfig.KEY_MANIFEST_URL, trimmed)
@@ -168,69 +163,89 @@ object RuntimePackManager {
       }
 
       try {
-        val manifest = fetchManifest(id, manifestUrl)
-        val neededKinds =
-          when (id) {
-            RuntimePackId.YTDLP_PYTHON ->
-              setOf(RuntimePackConfig.KIND_PYTHON_ZIP, RuntimePackConfig.KIND_YTDLP_BIN)
-            RuntimePackId.FFMPEG -> setOf(RuntimePackConfig.KIND_FFMPEG_ZIP)
-          }
-
-        val assets =
-          neededKinds.map { kind ->
-            manifest.assets.firstOrNull { asset ->
-              asset.targetKind == kind && (asset.abi == abi || asset.abi == "all")
-            } ?: throw IllegalStateException("لم يُعثر على ملف $kind للمعمارية $abi في الإصدار المنشور")
-          }
-
-        val totalExpected = assets.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-        var completedBytes = 0L
-
         val stagedFiles = mutableListOf<Pair<RuntimePackAsset, File>>()
-        for (asset in assets) {
-          currentCoroutineContext().ensureActive()
-          if (!asset.url.startsWith("https://", ignoreCase = true)) {
-            throw SecurityException("رابط الحزمة غير آمن (يجب أن يبدأ بـ https://)")
+        val resolvedVersion: String
+        if (manifestUrl.isBlank()) {
+          resolvedVersion = RuntimePackConfig.MAVEN_PACK_VERSION
+          val specs = RuntimePackConfig.mavenAssetsFor(id, abi)
+          if (specs.isEmpty()) {
+            throw IllegalStateException("لم يُعثر على حزمة مناسبة للمعمارية $abi")
           }
-          val tempFile = File(cacheDir, "${asset.fileName}.part")
-          downloadFileWithProgress(id, asset, tempFile) { fileBytesRead ->
-            val overall = completedBytes + fileBytesRead
-            val frac =
-              if (totalExpected > 0L) (overall.toFloat() / totalExpected).coerceIn(0f, 0.92f)
-              else 0f
+          val totalExpected = specs.sumOf { it.approxCompressedBytes }
+          var completedBytes = 0L
+          for (spec in specs) {
+            currentCoroutineContext().ensureActive()
+            val tempFile = File(cacheDir, "${spec.fileName}.part")
             updateState(id) {
-              it.copy(
-                downloadedBytes = overall,
-                totalBytes = totalExpected,
-                progressFraction = frac,
-                statusMessageAr = "جارٍ تنزيل ${asset.fileName}...",
-              )
+              it.copy(totalBytes = totalExpected, statusMessageAr = "جارٍ تنزيل ${spec.fileName} من Maven Central...")
             }
+            RemoteZipRangeFetcher.downloadEntry(
+              client = httpClient,
+              url = spec.aarUrl,
+              entryPath = spec.entryPath,
+              destFile = tempFile,
+              registerCall = { call -> activeCalls[id] = call },
+            ) { compRead, compTotal ->
+              val overall = completedBytes + compRead
+              val frac =
+                if (totalExpected > 0L) (overall.toFloat() / totalExpected).coerceIn(0f, 0.92f)
+                else if (compTotal > 0L) (compRead.toFloat() / compTotal).coerceIn(0f, 0.92f)
+                else 0f
+              updateState(id) {
+                it.copy(downloadedBytes = overall, totalBytes = totalExpected, progressFraction = frac, statusMessageAr = "جارٍ تنزيل ${spec.fileName}...")
+              }
+            }
+            verifyAndStage(id, tempFile, spec.sha256)
+            completedBytes += spec.approxCompressedBytes
+            stagedFiles.add(
+              RuntimePackAsset(spec.fileName, spec.aarUrl, spec.sha256, spec.approxCompressedBytes, spec.abi, spec.targetKind) to tempFile
+            )
           }
-          updateState(id) { it.copy(statusMessageAr = "جارٍ التحقق من البصمة SHA-256...") }
-          val actualSha = computeSha256(tempFile)
-          if (!actualSha.equals(asset.sha256.trim(), ignoreCase = true)) {
-            tempFile.delete()
-            throw SecurityException("فشل التحقق من سلامة الملف (عدم تطابق SHA-256)")
+        } else {
+          val manifest = fetchManifest(id, manifestUrl)
+          resolvedVersion = manifest.version
+          val neededKinds =
+            if (id == RuntimePackId.YTDLP_PYTHON) setOf(RuntimePackConfig.KIND_PYTHON_ZIP, RuntimePackConfig.KIND_YTDLP_BIN)
+            else setOf(RuntimePackConfig.KIND_FFMPEG_ZIP)
+          val assets = neededKinds.map { kind ->
+            manifest.assets.firstOrNull { it.targetKind == kind && (it.abi == abi || it.abi == "all") }
+              ?: throw IllegalStateException("لم يُعثر على ملف $kind للمعمارية $abi في الإصدار المنشور")
           }
-          completedBytes += tempFile.length()
-          stagedFiles.add(asset to tempFile)
+          val totalExpected = assets.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+          var completedBytes = 0L
+          for (asset in assets) {
+            currentCoroutineContext().ensureActive()
+            if (!asset.url.startsWith("https://", ignoreCase = true)) {
+              throw SecurityException("رابط الحزمة غير آمن (يجب أن يبدأ بـ https://)")
+            }
+            val tempFile = File(cacheDir, "${asset.fileName}.part")
+            downloadFileWithProgress(id, asset, tempFile) { fileBytesRead ->
+              val overall = completedBytes + fileBytesRead
+              val frac = if (totalExpected > 0L) (overall.toFloat() / totalExpected).coerceIn(0f, 0.92f) else 0f
+              updateState(id) {
+                it.copy(downloadedBytes = overall, totalBytes = totalExpected, progressFraction = frac, statusMessageAr = "جارٍ تنزيل ${asset.fileName}...")
+              }
+            }
+            verifyAndStage(id, tempFile, asset.sha256)
+            completedBytes += tempFile.length()
+            stagedFiles.add(asset to tempFile)
+          }
         }
 
         updateState(id) {
           it.copy(progressFraction = 0.95f, statusMessageAr = "جارٍ فك الضغط والتثبيت المحلي...")
         }
-        installStagedAssets(appCtx, id, stagedFiles, manifest.version)
+        installStagedAssets(appCtx, id, stagedFiles, resolvedVersion)
 
         val installedBytes = estimateInstalledBytes(appCtx, id)
-        writeMarker(markerFile(appCtx, id), installedBytes, manifest.version)
+        writeMarker(markerFile(appCtx, id), installedBytes, resolvedVersion)
         onPackChangedListener?.invoke(id)
 
         updateState(id) {
           it.copy(
             isInstalled = true,
             installedBytes = installedBytes,
-            installedVersion = manifest.version,
+            installedVersion = resolvedVersion,
             isDownloading = false,
             progressFraction = 1f,
             statusMessageAr = "تم التثبيت بنجاح",
@@ -391,70 +406,23 @@ object RuntimePackManager {
     }
   }
 
-  internal fun safeUnzip(zipFile: File, destDir: File) {
-    destDir.mkdirs()
-    val canonicalRoot = destDir.canonicalFile.path + File.separator
-    var extractedTotal = 0L
-    val buffer = ByteArray(16 * 1024)
-
-    ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
-      while (true) {
-        val entry = zis.nextEntry ?: break
-        val outFile = File(destDir, entry.name)
-        val canonicalOut = outFile.canonicalFile.path
-        if (!canonicalOut.startsWith(canonicalRoot) && canonicalOut != destDir.canonicalFile.path) {
-          throw SecurityException("تم رفض مسار غير آمن داخل الأرشيف: ${entry.name}")
-        }
-        if (entry.isDirectory) {
-          outFile.mkdirs()
-        } else {
-          outFile.parentFile?.mkdirs()
-          FileOutputStream(outFile).use { fos ->
-            while (true) {
-              val read = zis.read(buffer)
-              if (read == -1) break
-              extractedTotal += read
-              if (extractedTotal > MAX_EXTRACT_BYTES) {
-                throw SecurityException("تجاوز حجم الحزمة بعد الفك الحد المسموح به")
-              }
-              fos.write(buffer, 0, read)
-            }
-          }
-        }
-        zis.closeEntry()
-      }
+  private fun verifyAndStage(id: RuntimePackId, tempFile: File, expectedSha256: String) {
+    updateState(id) { it.copy(statusMessageAr = "جارٍ التحقق من البصمة SHA-256...") }
+    val actualSha = computeSha256(tempFile)
+    if (!actualSha.equals(expectedSha256.trim(), ignoreCase = true)) {
+      tempFile.delete()
+      throw SecurityException("فشل التحقق من سلامة الملف (عدم تطابق SHA-256)")
     }
   }
 
-  internal fun computeSha256(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    val buffer = ByteArray(32 * 1024)
-    FileInputStream(file).use { input ->
-      while (true) {
-        val read = input.read(buffer)
-        if (read == -1) break
-        digest.update(buffer, 0, read)
-      }
-    }
-    return digest.digest().joinToString("") { "%02x".format(it) }
-  }
+  internal fun safeUnzip(zipFile: File, destDir: File) =
+    RuntimePackFileUtils.safeUnzip(zipFile, destDir)
 
-  private fun markTreeReadOnly(root: File) {
-    root.walkBottomUp().forEach { f ->
-      f.setReadable(true, false)
-      if (f.isFile) {
-        f.setWritable(false, false)
-      }
-    }
-  }
+  internal fun computeSha256(file: File): String = RuntimePackFileUtils.computeSha256(file)
 
-  private fun deleteWritable(root: File) {
-    if (!root.exists()) return
-    root.walkBottomUp().forEach { f ->
-      runCatching { f.setWritable(true, true) }
-      runCatching { f.delete() }
-    }
-  }
+  private fun markTreeReadOnly(root: File) = RuntimePackFileUtils.markTreeReadOnly(root)
+
+  private fun deleteWritable(root: File) = RuntimePackFileUtils.deleteWritable(root)
 
   private fun estimateInstalledBytes(context: Context, id: RuntimePackId): Long =
     when (id) {

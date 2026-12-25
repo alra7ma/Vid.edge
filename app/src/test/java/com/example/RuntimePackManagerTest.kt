@@ -76,4 +76,30 @@ class RuntimePackManagerTest {
     assertEquals(1, parsed.assets.size)
     assertEquals("arm64-v8a", parsed.assets.first().abi)
   }
+
+  @Test
+  fun mavenAssetsFor_returnsPinnedArm64Assets() {
+    val pyAssets = RuntimePackConfig.mavenAssetsFor(com.example.runtime.RuntimePackId.YTDLP_PYTHON, "arm64-v8a")
+    val ffAssets = RuntimePackConfig.mavenAssetsFor(com.example.runtime.RuntimePackId.FFMPEG, "arm64-v8a")
+    assertEquals(2, pyAssets.size)
+    assertEquals(1, ffAssets.size)
+    assertTrue(pyAssets.all { it.sha256.length == 64 && it.aarUrl.startsWith("https://repo1.maven.org/") })
+    assertTrue(ffAssets.all { it.sha256.length == 64 && it.aarUrl.startsWith("https://repo1.maven.org/") })
+  }
+
+  @Test
+  fun remoteZipParser_findsEntryInRealZipCentralDirectory() {
+    val zipFile = temp.newFile("range_demo.zip")
+    ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+      zos.putNextEntry(ZipEntry("jni/arm64-v8a/libdemo.zip.so"))
+      zos.write("range-payload-123456".toByteArray())
+      zos.closeEntry()
+    }
+    val allBytes = zipFile.readBytes()
+    val (cdOffset, cdSize) = com.example.runtime.RemoteZipRangeFetcher.parseEocd(allBytes)
+    val cdBytes = allBytes.copyOfRange(cdOffset.toInt(), (cdOffset + cdSize).toInt())
+    val found = com.example.runtime.RemoteZipRangeFetcher.findEntryInCentralDirectory(cdBytes, "jni/arm64-v8a/libdemo.zip.so")
+    assertTrue(found != null)
+    assertEquals(20L, found!!.uncompressedSize)
+  }
 }

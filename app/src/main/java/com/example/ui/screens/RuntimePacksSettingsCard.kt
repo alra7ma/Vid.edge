@@ -107,10 +107,18 @@ fun RuntimePacksSettingsCard(modifier: Modifier = Modifier) {
 
       if (showManifestEditor) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text =
+              if (manifestUrlDraft.isBlank()) "المصدر الحالي: خادم Maven Central الرسمي (مباشر وتلقائي دون إعداد)"
+              else "مصدر مخصّص عبر HTTPS",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
           OutlinedTextField(
             value = manifestUrlDraft,
             onValueChange = { manifestUrlDraft = it },
-            label = { Text("رابط قائمة الحزم (HTTPS)") },
+            label = { Text("رابط قائمة مخصّص (اختياري HTTPS)") },
+            placeholder = { Text("اتركه فارغاً لاستخدام Maven Central الرسمي") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("runtime_manifest_url_input"),
           )
@@ -118,19 +126,32 @@ fun RuntimePacksSettingsCard(modifier: Modifier = Modifier) {
             Button(
               onClick = {
                 val ok = RuntimePackManager.setManifestUrl(context, manifestUrlDraft)
-                manifestSavedMsg = if (ok) "تم حفظ الرابط الآمن" else "يجب أن يبدأ الرابط بـ https://"
+                manifestSavedMsg =
+                  if (!ok) "يجب أن يبدأ الرابط بـ https:// أو يُترك فارغاً"
+                  else if (manifestUrlDraft.isBlank()) "تم تفعيل المصدر الرسمي الافتراضي"
+                  else "تم حفظ الرابط الآمن"
               },
               modifier = Modifier.testTag("runtime_manifest_save_btn"),
             ) {
               Text("حفظ المصدر")
             }
-            if (manifestSavedMsg.isNotBlank()) {
-              Text(
-                text = manifestSavedMsg,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-              )
+            TextButton(
+              onClick = {
+                manifestUrlDraft = ""
+                RuntimePackManager.setManifestUrl(context, "")
+                manifestSavedMsg = "تمت استعادة Maven Central الرسمي"
+              },
+              modifier = Modifier.testTag("runtime_manifest_reset_btn"),
+            ) {
+              Text("الافتراضي")
             }
+          }
+          if (manifestSavedMsg.isNotBlank()) {
+            Text(
+              text = manifestSavedMsg,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
           }
         }
       }
