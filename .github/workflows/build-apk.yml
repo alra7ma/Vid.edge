@@ -259,24 +259,42 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Build Consistently Signed Debug APK (Fallback)
+      - name: Build Signed Release APK (Persistent debug.keystore Fallback)
         if: steps.signing.outputs.mode == 'debug'
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          set -euo pipefail
+          TEMP_KEYSTORE="/tmp/ci-release-alias.p12"
+          rm -f "${TEMP_KEYSTORE}"
+          trap 'rm -f "${TEMP_KEYSTORE}"' EXIT
+          keytool -importkeystore \
+            -srckeystore "${GITHUB_WORKSPACE}/debug.keystore" \
+            -srcstorepass android \
+            -srcalias androiddebugkey \
+            -srckeypass android \
+            -destkeystore "${TEMP_KEYSTORE}" \
+            -deststoretype PKCS12 \
+            -deststorepass android \
+            -destalias upload \
+            -destkeypass android \
+            -noprompt
+          KEYSTORE_PATH="${TEMP_KEYSTORE}" \
+            STORE_PASSWORD="android" \
+            KEY_PASSWORD="android" \
+            ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Upload Release APK Artifact
-        if: steps.signing.outputs.mode == 'release'
+      - name: Upload Release APK Artifact (arm64-v8a)
         uses: actions/upload-artifact@v6
         with:
-          name: videhatak-release-v1.0.${{ github.run_number }}
-          path: app/build/outputs/apk/release/*.apk
+          name: videhatak-release-arm64-v8a-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-arm64-v8a-release.apk
           retention-days: 30
 
-      - name: Upload Debug APK Artifact
-        if: steps.signing.outputs.mode == 'debug'
+      - name: Upload Release APK Artifact (armeabi-v7a)
         uses: actions/upload-artifact@v6
         with:
-          name: videhatak-debug-v1.0.${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
+          name: videhatak-release-armeabi-v7a-v1.0.${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-armeabi-v7a-release.apk
+          if-no-files-found: ignore
           retention-days: 30
 
       - name: Publish Build Summary
@@ -286,10 +304,17 @@ jobs:
             echo "### Videhatak Edge APK Build Summary"
             echo "- **Application ID:** \`com.aistudio.videhatak.kxmpzq\`"
             echo "- **Version:** \`1.0.${{ github.run_number }}\` (\`versionCode=${{ github.run_number }}\`)"
+            echo "- **Build Type:** \`Release (R8 minified + shrunk)\`"
             echo "- **Signing Mode:** \`${{ steps.signing.outputs.mode }}\`"
             echo "- **Debug Keystore Source:** \`${{ steps.debug_keystore.outputs.source }}\` (cache key: \`videhatak-debug-keystore-v1\`)"
+            for apk in app/build/outputs/apk/release/*.apk; do
+              if [ -f "$apk" ]; then
+                echo "- **APK:** \`$(basename "$apk")\` ($(du -h "$apk" | cut -f1))"
+              fi
+            done
             if [ "${{ steps.signing.outputs.mode }}" != "release" ]; then
-              echo "- **Notice:** Release R8 APK requires \`UPLOAD_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, and \`KEY_PASSWORD\` repository secrets; built consistently signed Debug APK instead."
+              echo "- **Note:** Signed R8 Release APK with the exact same persistent \`debug.keystore\` certificate (alias copy in \`/tmp\`) so in-place upgrades over previous builds keep all data."
             fi
             echo "- **Upgrade Behavior:** Consistent keystore + incrementing versionCode allows seamless in-place updates without uninstalling."
           } >> "$GITHUB_STEP_SUMMARY"
+
