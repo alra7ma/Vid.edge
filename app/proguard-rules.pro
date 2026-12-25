@@ -8,23 +8,11 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# Kotlin Serialization (NavHost @Serializable routes & JSON state persistence)
--keepattributes *Annotation*, InnerClasses
+# Kotlin Serialization relies on the official AAR consumer rules
+# (kotlinx-serialization-common.pro & kotlinx-serialization-r8.pro),
+# which conditionally keep Companion/INSTANCE/serializer() only for
+# @kotlinx.serialization.Serializable types used at runtime.
 -dontnote kotlinx.serialization.AnnotationsKt
--keepclassmembers class kotlinx.serialization.json.** {
-    *** Companion;
-}
--keepclasseswithmembers class kotlinx.serialization.json.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keep,includedescriptorclasses class com.example.**$$serializer { *; }
--keepnames class * implements kotlinx.serialization.internal.GeneratedSerializer
--keepclassmembers class com.example.** {
-    *** Companion;
-}
--keepclasseswithmembers class com.example.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
 
 # Room Database
 -keep class * extends androidx.room.RoomDatabase

@@ -64,6 +64,7 @@ android {
       isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
+      vcsInfo.include = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       if (!useAbiSplits) {
         ndk {
@@ -134,6 +135,12 @@ android {
         "META-INF/CHANGES",
         "META-INF/README*",
         "META-INF/maven/**",
+        "META-INF/**/LICENSE*",
+        "META-INF/**/NOTICE*",
+        "META-INF/com.android.tools/**",
+        "META-INF/*.txt",
+        "META-INF/*.md",
+        "okhttp3/internal/publicsuffix/NOTICE",
       )
     }
   }
