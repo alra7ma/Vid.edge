@@ -116,6 +116,7 @@ android {
   packaging {
     jniLibs {
       useLegacyPackaging = true
+      excludes += listOf("**/libffmpeg.zip.so", "**/libpython.zip.so")
     }
     resources {
       excludes += listOf(

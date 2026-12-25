@@ -89,6 +89,10 @@ fun SettingsPermissionsScreen(
         SecurityVaultAndToolsEntryCard(onOpenSecurityVault = onOpenSecurityVault)
       }
 
+      item {
+        RuntimePacksSettingsCard()
+      }
+
       // Theme selector
       item {
         Card(

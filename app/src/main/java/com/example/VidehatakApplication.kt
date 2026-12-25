@@ -1,22 +1,14 @@
 package com.example
 
 import android.app.Application
-import android.os.Build
 import com.example.data.local.datastore.SettingsDataStore
 import com.example.data.local.db.VidehatakDatabase
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.SettingsRepository
 import com.example.data.repository.StudioRepository
 import com.example.domain.analyzer.MediaScannerAnalyzer
-import com.example.download.YoutubeDlExtractorService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class VidehatakApplication : Application() {
-
-  private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   val database: VidehatakDatabase by lazy { VidehatakDatabase.getInstance(this) }
 
@@ -55,11 +47,8 @@ class VidehatakApplication : Application() {
 
   override fun onCreate() {
     super.onCreate()
-    if (!Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
-      appScope.launch {
-        YoutubeDlExtractorService.ensureInitialized(this@VidehatakApplication)
-      }
-    }
+    // Heavy runtime packs (Python/yt-dlp, FFmpeg) are intentionally NOT initialized on startup.
+    // They are downloaded individually on demand via RuntimePackManager.
   }
 
   override fun onTrimMemory(level: Int) {

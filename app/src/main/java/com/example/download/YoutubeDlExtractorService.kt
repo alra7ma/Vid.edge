@@ -3,7 +3,6 @@ package com.example.download
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
@@ -31,21 +30,16 @@ object YoutubeDlExtractorService {
 
   private const val TAG = "VidehatakDlEngine"
 
-  @Volatile private var engineInitialized = false
+  fun ensureYtdlpInitialized(context: Context): Boolean =
+    YoutubeDlInitHelper.ensureYtdlpInitialized(context)
+
+  fun ensureFfmpegInitialized(context: Context): Boolean =
+    YoutubeDlInitHelper.ensureFfmpegInitialized(context)
 
   fun ensureInitialized(context: Context): Boolean {
-    if (engineInitialized) return true
-    synchronized(this) {
-      if (engineInitialized) return true
-      return runCatching {
-        YoutubeDL.getInstance().init(context.applicationContext)
-        FFmpeg.getInstance().init(context.applicationContext)
-        engineInitialized = true
-        true
-      }.onFailure { err ->
-        Log.w(TAG, "YoutubeDL/FFmpeg init notice: ${err.message}")
-      }.getOrDefault(false)
-    }
+    val ytdlpReady = ensureYtdlpInitialized(context)
+    ensureFfmpegInitialized(context)
+    return ytdlpReady
   }
 
   suspend fun fetchMediaDetails(

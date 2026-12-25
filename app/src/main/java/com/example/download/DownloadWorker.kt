@@ -222,10 +222,7 @@ class DownloadWorker(
           }
 
           else -> {
-            val engineReady = YoutubeDlExtractorService.ensureInitialized(applicationContext)
-            if (!engineReady) {
-              throw IllegalStateException("تعذر تهيئة محرك yt-dlp على هذا الجهاز")
-            }
+            YoutubeDlInitHelper.requireYtdlpReady(applicationContext)
 
             val baseOutName = formattedFileName.substringBeforeLast('.')
             val req =

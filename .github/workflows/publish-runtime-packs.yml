@@ -1,0 +1,93 @@
+name: Publish On-Demand Runtime Packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag for runtime packs"
+        required: true
+        default: "runtime-packs-v1"
+        type: string
+  push:
+    tags:
+      - "runtime-packs-*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish-packs:
+    runs-on: ubuntu-latest
+    env:
+      YTDL_VER: "0.18.1"
+      MAVEN_BASE: "https://repo1.maven.org/maven2/io/github/junkfood02/youtubedl-android"
+
+    steps:
+      - name: Determine Release Tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.release_tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch youtubedl-android AARs from Maven Central
+        run: |
+          mkdir -p work out
+          curl -fL --retry 5 --retry-all-errors -o work/library.aar "${MAVEN_BASE}/library/${YTDL_VER}/library-${YTDL_VER}.aar"
+          curl -fL --retry 5 --retry-all-errors -o work/ffmpeg.aar "${MAVEN_BASE}/ffmpeg/${YTDL_VER}/ffmpeg-${YTDL_VER}.aar"
+
+      - name: Extract Runtime Packs and Build SHA-256 manifest.json
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+
+          repo = os.environ["REPO"]
+          tag = os.environ["TAG"]
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
+
+          specs = [
+              ("work/library.aar", "jni/arm64-v8a/libpython.zip.so", "python-arm64-v8a.zip", "arm64-v8a", "python_zip"),
+              ("work/library.aar", "jni/armeabi-v7a/libpython.zip.so", "python-armeabi-v7a.zip", "armeabi-v7a", "python_zip"),
+              ("work/library.aar", "res/raw/ytdlp", "yt-dlp", "all", "ytdlp_bin"),
+              ("work/ffmpeg.aar", "jni/arm64-v8a/libffmpeg.zip.so", "ffmpeg-arm64-v8a.zip", "arm64-v8a", "ffmpeg_zip"),
+              ("work/ffmpeg.aar", "jni/armeabi-v7a/libffmpeg.zip.so", "ffmpeg-armeabi-v7a.zip", "armeabi-v7a", "ffmpeg_zip"),
+          ]
+
+          assets = []
+          for aar_path, member, out_name, abi, kind in specs:
+              out_path = os.path.join("out", out_name)
+              with zipfile.ZipFile(aar_path) as z:
+                  data = z.read(member)
+              with open(out_path, "wb") as f:
+                  f.write(data)
+              sha = hashlib.sha256(data).hexdigest()
+              assets.append({
+                  "fileName": out_name,
+                  "url": f"{base_url}/{out_name}",
+                  "sha256": sha,
+                  "sizeBytes": len(data),
+                  "abi": abi,
+                  "targetKind": kind,
+              })
+              print(f"Extracted {out_name}: {len(data)} bytes sha256={sha}")
+
+          manifest = {"version": tag, "assets": assets}
+          with open("out/manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          PY
+
+      - name: Upload Assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Videhatak Runtime Packs (${TAG})" --notes "On-demand Python, yt-dlp, and FFmpeg packs for Videhatak Edge (SHA-256 verified)."
+          fi
+          gh release upload "$TAG" out/* --clobber

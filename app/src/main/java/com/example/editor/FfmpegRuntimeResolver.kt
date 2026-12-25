@@ -2,17 +2,22 @@ package com.example.editor
 
 import android.content.Context
 import com.example.download.YoutubeDlExtractorService
+import com.example.runtime.RuntimePackId
+import com.example.runtime.RuntimePackManager
 import java.io.File
 
 /**
- * Unified FFmpeg binary & dynamic library path resolver backed by the bundled
- * `youtubedl-android` FFmpeg package, eliminating duplicate process setup across engines.
+ * Unified FFmpeg binary & dynamic library path resolver backed by the on-demand
+ * `youtubedl-android` FFmpeg runtime pack, eliminating duplicate process setup across engines.
  */
 object FfmpegRuntimeResolver {
 
   fun findExecutable(context: Context, initializeIfNeeded: Boolean = true): File? {
+    if (!RuntimePackManager.isPackInstalled(context, RuntimePackId.FFMPEG)) {
+      return null
+    }
     if (initializeIfNeeded) {
-      YoutubeDlExtractorService.ensureInitialized(context)
+      YoutubeDlExtractorService.ensureFfmpegInitialized(context)
     }
     return listOf(
       File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so"),

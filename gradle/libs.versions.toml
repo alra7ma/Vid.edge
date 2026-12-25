@@ -47,9 +47,9 @@ paletteKtx = "1.0.0"
 zxingCore = "3.5.3"
 workRuntimeKtx = "2.10.0"
 youtubedlAndroid = "0.18.1"
-mlkitFaceDetection = "16.1.7"
+mlkitFaceDetection = "17.1.0"
 mlkitObjectDetection = "17.0.2"
-mlkitTextRecognition = "16.0.1"
+mlkitTextRecognition = "19.0.2"
 mlkitSelfieSegmentation = "16.0.0-beta6"
 biometric = "1.1.0"
 zip4j = "2.11.5"
@@ -122,9 +122,9 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 okhttp-dnsoverhttps = { group = "com.squareup.okhttp3", name = "okhttp-dnsoverhttps", version.ref = "okhttp" }
 youtubedl-library = { group = "io.github.junkfood02.youtubedl-android", name = "library", version.ref = "youtubedlAndroid" }
 youtubedl-ffmpeg = { group = "io.github.junkfood02.youtubedl-android", name = "ffmpeg", version.ref = "youtubedlAndroid" }
-mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", version.ref = "mlkitFaceDetection" }
+mlkit-face-detection = { group = "com.google.android.gms", name = "play-services-mlkit-face-detection", version.ref = "mlkitFaceDetection" }
 mlkit-tracker = { group = "com.google.mlkit", name = "object-detection", version.ref = "mlkitObjectDetection" }
-mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+mlkit-text-recognition = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "mlkitTextRecognition" }
 mlkit-segmentation-selfie = { group = "com.google.mlkit", name = "segmentation-selfie", version.ref = "mlkitSelfieSegmentation" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 zip4j = { group = "net.lingala.zip4j", name = "zip4j", version.ref = "zip4j" }
